@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.19.56
+// Version: v2026.11.23.57
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.19.56";
+const CARD_VERSION = "2026.11.23.57";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -1161,7 +1161,9 @@ function _atcCompileRuleSet(def) {
 function _atcLegacyFilterDef(a) {
   const list = (v) => (Array.isArray(v) ? v : (v ? [v] : null));
   const all = [], any = [];
-  if (a.device_class) all.push({ field: "device_class", op: "in", values: [a.device_class], case_sensitive: true });
+  // device_class may be a list (AlertTicker 1.3.29, #250 upstream): any of them matches
+  const classes = list(a.device_class);
+  if (classes) all.push({ field: "device_class", op: "in", values: classes.map(String), case_sensitive: true });
   const labels = list(a.label_filter);
   if (labels) all.push({ field: "label", op: "in", values: labels, case_sensitive: true });
   const areas = list(a.area_filter);
@@ -1181,6 +1183,9 @@ function _atcLegacyFilterDef(a) {
   if (any.length) groups.push({ mode: "include", match: "any", rules: any });
   const exclude = a.entity_filter_exclude || a.device_class_exclude || [];
   if (exclude.length) groups.push({ mode: "exclude", match: "any", rules: [{ field: "entity_id", op: "in", values: exclude.map(String), case_sensitive: true }] });
+  // label_filter_exclude (AlertTicker 1.3.29, #249 upstream): skip entities with any of these labels
+  const exLabels = list(a.label_filter_exclude);
+  if (exLabels) groups.push({ mode: "exclude", match: "any", rules: [{ field: "label", op: "in", values: exLabels.map(String), case_sensitive: true }] });
   return { groups };
 }
 
@@ -1201,10 +1206,10 @@ const _atcLegacyDefs = new WeakMap(); // alert → { key, def } (re-derived if i
  */
 function _atcFilterPredicate(hass, a, { applyExclude = true, ctx } = {}) {
   const key = JSON.stringify([a.entity_filter, a.device_class, a.label_filter, a.area_filter,
-    applyExclude ? (a.entity_filter_exclude || a.device_class_exclude) : null]);
+    applyExclude ? (a.entity_filter_exclude || a.device_class_exclude) : null, applyExclude ? a.label_filter_exclude : null]);
   let legacy = _atcLegacyDefs.get(a);
   if (!legacy || legacy.key !== key) {
-    const def = _atcLegacyFilterDef(applyExclude ? a : { ...a, entity_filter_exclude: undefined, device_class_exclude: undefined });
+    const def = _atcLegacyFilterDef(applyExclude ? a : { ...a, entity_filter_exclude: undefined, device_class_exclude: undefined, label_filter_exclude: undefined });
     legacy = { key, test: def ? _atcCompileRuleSet(def) : null };
     if (a && typeof a === "object") _atcLegacyDefs.set(a, legacy);
   }
@@ -1859,7 +1864,7 @@ function _atcExtraConditionResults(hass, alert, ctx) {
 const _ATC_THEME_ALERT_KEYS = ["message_size", "message_color", "entity_size", "entity_color",
   "flash_background", "pulse", "disable_animation", "color", "show_badge", "badge_label",
   "icon", "icon_color", "icon_size", "icon_image", "use_ha_icon", "use_entity_picture"];
-const _ATC_THEME_LAYOUT_KEYS = ["card_height", "card_height_fill", "font_scale", "text_align", "card_border", "severity_border", "card_background"];
+const _ATC_THEME_LAYOUT_KEYS = ["card_height", "card_height_fill", "compact", "font_scale", "text_align", "card_border", "severity_border", "card_background"];
 
 function _atcThemeLook(config, id) {
   return config?.custom_themes?.[id] || config?.theme_styles?.[id] || null;
@@ -2060,7 +2065,7 @@ function _atcAlertMatches(hass, alert, ctx) {
 // trigger_delay, on_change, visible_to and display options stay on the alert.
 // ---------------------------------------------------------------------------
 const _ATC_MIGRATED_KEYS = ["entity_filter", "device_class", "label_filter", "area_filter",
-  "entity_filter_exclude", "device_class_exclude", "conditions", "conditions_logic", "time_range"];
+  "entity_filter_exclude", "device_class_exclude", "label_filter_exclude", "conditions", "conditions_logic", "time_range"];
 
 /** One alert condition (alert-level or extra) as a rule, or undefined if it can't be expressed. */
 function _atcConditionRule(c, { other = false, missingStateIsOn = true } = {}) {
@@ -2184,7 +2189,7 @@ function _atcMigrateConfig(config) {
     const key = JSON.stringify({ g: def.groups, w: notifyKey(def) });
     let id = byGroups.get(key);
     if (!id) {
-      id = newId(a.name || baseDef?.name || a.device_class || a.entity_filter || (Array.isArray(a.label_filter) ? a.label_filter[0] : a.label_filter) || "rule_set");
+      id = newId(a.name || baseDef?.name || [].concat(a.device_class || [])[0] || a.entity_filter || (Array.isArray(a.label_filter) ? a.label_filter[0] : a.label_filter) || "rule_set");
       const name = a.name || baseDef?.name || id.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
       sets.push({ id, name, ...def });
       byGroups.set(key, id);
@@ -5948,6 +5953,11 @@ class EasyAlertCard extends LitElement {
                   </button>
                 `
               )}
+              ${this._config.snooze_menu_dismiss ? html`
+                <button class="eac-snooze-option eac-snooze-dismiss" @click="${() => {
+                  this._snoozeMenuOpen = null;
+                  (alert._members || []).forEach((m) => this._dismissAlert(m));
+                }}">✕ ${this._t("dismiss")}</button>` : ""}
             </div>
           ` : ""}
         </div>
@@ -5983,6 +5993,11 @@ class EasyAlertCard extends LitElement {
                   </button>
                 `
               )}
+              ${this._config.snooze_menu_dismiss && alert.entity ? html`
+                <button class="eac-snooze-option eac-snooze-dismiss" @click="${() => {
+                  this._snoozeMenuOpen = null;
+                  this._dismissAlert(alert);
+                }}">✕ ${this._t("dismiss")}</button>` : ""}
             </div>
           ` : ""}
         </div>
@@ -6547,6 +6562,8 @@ class EasyAlertCard extends LitElement {
     this.classList.toggle("eac-center-text", L.text_align === "center");
     // card_height_fill: the alert block fills the fixed height instead of being centered in it (#237 upstream)
     this.classList.toggle("eac-fill-height", !!L.card_height && !!L.card_height_fill && !this._config?.vertical);
+    // compact (#253 upstream): icon + badge on top, message full width below; not with vertical
+    this.classList.toggle("eac-compact", !!L.compact && !this._config?.vertical);
     this.shadowRoot?.querySelectorAll(".eac-ha-icon").forEach(el => {
       el.parentElement?.classList.add("eac-has-mdi-icon");
     });
@@ -7372,13 +7389,20 @@ class EasyAlertCard extends LitElement {
     }
 
     const secondaryEl = this._renderSecondaryValue(alert);
-    // icon_image / use_entity_picture replace the drawn battery; level, bar and colors stay (#247 upstream)
-    const customPic = alert.icon_image ||
+    // A custom image or icon replaces the drawn battery; level, bar and colors stay (#247 upstream):
+    // icon_image, the entity picture, or an icon the user picked (anything other than the
+    // theme's own 🔋, which the editor can write on its own). AlertTicker 1.3.28.
+    const picPath = alert.icon_image ||
       (alert.use_entity_picture && this._hass?.states[alert.entity]?.attributes?.entity_picture);
+    const pickedIcon = !!alert.icon && alert.icon !== (THEME_META.battery3d || {}).icon;
+    const customPic = picPath || pickedIcon;
+    // icon_size: images and mdi icons get it from _getIcon; an emoji needs it as font-size
+    const emojiSize = !picPath && pickedIcon && alert.icon_size && !/^[\w-]+:/.test(alert.icon)
+      ? `font-size:${alert.icon_size}` : "";
 
     return html`
       <div class="at-battery3d" style="--b3d-color:${color};--b3d-color-light:${colorLight};--b3d-level:${levelPct}%">
-        ${customPic ? html`<div class="b3d-img-icon">${this._getIcon(alert)}</div>` : html`
+        ${customPic ? html`<div class="b3d-img-icon" style="${emojiSize}">${this._getIcon(alert)}</div>` : html`
         <div class="b3d-icon">
           <div class="b3d-fill"></div>
           ${isCharging ? html`<div class="b3d-bolt">⚡</div>` : ""}
@@ -10436,7 +10460,12 @@ class EasyAlertCard extends LitElement {
         border: 1px solid rgba(255,255,255,0.05); border-radius: 12px;
         position: relative;
       }
-      .b3d-img-icon { flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+      .b3d-img-icon {
+        flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+        font-size: 2.2rem; line-height: 1;
+      }
+      /* a picked icon follows the battery level color unless icon_color is set */
+      .b3d-img-icon .eac-ha-icon { color: var(--b3d-color, #4caf50); }
       .b3d-icon {
         position: relative; flex-shrink: 0;
         width: 56px; height: 28px;
@@ -11549,6 +11578,9 @@ class EasyAlertCard extends LitElement {
         transition: background 0.12s;
         white-space: nowrap;
       }
+      /* snooze_menu_dismiss (#252 upstream): hides the alert until its entity changes */
+      .eac-snooze-dismiss { margin-top: 3px; box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.12); }
+      .eac-ha-theme .eac-snooze-dismiss { box-shadow: 0 -1px 0 var(--divider-color, rgba(0,0,0,0.12)); }
       .eac-snooze-option:hover {
         background: rgba(255, 255, 255, 0.15);
       }
@@ -11952,6 +11984,41 @@ class EasyAlertCard extends LitElement {
         box-sizing: border-box;
       }
       :host(.eac-fill-height) .eac-cam-bg-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+      /* compact (#253 upstream): badge on top next to the icon, message on its own full-width row.
+         Extra lines (filter name, secondary value, battery3d bar) get their own full-width row.
+         The right column (counter, level) keeps clear of the 💤 / history buttons top-right. */
+      :host(.eac-compact) .eac-inner-clip > .at-fold-wrapper > div:not(.at-ticker):not(.eac-snoozed-bar):not(.eac-history-card):not(.at-music--player):not(.eac-clear-widget):not(.eac-wf-wrap):not(.eac-cam-bg-wrap):not(.at-matrix):not(.at-timer-ring) {
+        display: grid !important;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas: "icon badge right" "title title title";
+        column-gap: 8px !important;
+        row-gap: 2px !important;
+        align-items: center !important;
+        padding: 8px 14px 10px !important;
+        min-height: 0 !important;
+      }
+      :host(.eac-compact) .at-fold-wrapper > div:not(.at-ticker):not(.eac-snoozed-bar):not(.eac-history-card):not(.at-music--player):not(.eac-clear-widget):not(.eac-wf-wrap):not(.eac-cam-bg-wrap):not(.at-matrix):not(.at-timer-ring) > [class$="-content"] { display: contents !important; }
+      :host(.eac-compact) .at-fold-wrapper > div:not(.at-ticker):not(.eac-snoozed-bar):not(.eac-history-card):not(.at-music--player):not(.eac-clear-widget):not(.eac-wf-wrap):not(.eac-cam-bg-wrap):not(.at-matrix):not(.at-timer-ring) > [class$="-icon"],
+      :host(.eac-compact) .at-fold-wrapper > div:not(.at-ticker):not(.eac-snoozed-bar):not(.eac-history-card):not(.at-music--player):not(.eac-clear-widget):not(.eac-wf-wrap):not(.eac-cam-bg-wrap):not(.at-matrix):not(.at-timer-ring) > [class$="-icon-wrap"],
+      :host(.eac-compact) .at-fold-wrapper > div:not(.at-ticker):not(.eac-snoozed-bar):not(.eac-history-card):not(.at-music--player):not(.eac-clear-widget):not(.eac-wf-wrap):not(.eac-cam-bg-wrap):not(.at-matrix):not(.at-timer-ring) > .b3d-img-icon {
+        grid-area: icon;
+        font-size: 18px !important;
+        --mdc-icon-size: 20px;
+        margin: 0 !important;
+      }
+      :host(.eac-compact) .at-fold-wrapper > div:not(.at-ticker):not(.eac-snoozed-bar):not(.eac-history-card):not(.at-music--player):not(.eac-clear-widget):not(.eac-wf-wrap):not(.eac-cam-bg-wrap):not(.at-matrix):not(.at-timer-ring) > [class$="-icon-wrap"] {
+        width: 28px !important; height: 28px !important; min-width: 28px !important;
+      }
+      :host(.eac-compact) .at-fold-wrapper > div:not(.at-ticker):not(.eac-snoozed-bar):not(.eac-history-card):not(.at-music--player):not(.eac-clear-widget):not(.eac-wf-wrap):not(.eac-cam-bg-wrap):not(.at-matrix):not(.at-timer-ring) > [class$="-content"] > [class$="-badge"] { grid-area: badge; margin: 0 !important; justify-self: start; }
+      :host(.eac-compact) .at-fold-wrapper > div:not(.at-ticker):not(.eac-snoozed-bar):not(.eac-history-card):not(.at-music--player):not(.eac-clear-widget):not(.eac-wf-wrap):not(.eac-cam-bg-wrap):not(.at-matrix):not(.at-timer-ring) > [class$="-content"] > [class$="-title"] { grid-area: title; }
+      :host(.eac-compact) .at-fold-wrapper > div:not(.at-ticker):not(.eac-snoozed-bar):not(.eac-history-card):not(.at-music--player):not(.eac-clear-widget):not(.eac-wf-wrap):not(.eac-cam-bg-wrap):not(.at-matrix):not(.at-timer-ring) > [class$="-content"] > [class$="-title"]:empty { display: none; }
+      :host(.eac-compact) .at-fold-wrapper > div:not(.at-ticker):not(.eac-snoozed-bar):not(.eac-history-card):not(.at-music--player):not(.eac-clear-widget):not(.eac-wf-wrap):not(.eac-cam-bg-wrap):not(.at-matrix):not(.at-timer-ring) > [class$="-content"] > :not([class$="-badge"]):not([class$="-title"]) { grid-column: 1 / -1; }
+      :host(.eac-compact) .at-fold-wrapper > div:not(.at-ticker):not(.eac-snoozed-bar):not(.eac-history-card):not(.at-music--player):not(.eac-clear-widget):not(.eac-wf-wrap):not(.eac-cam-bg-wrap):not(.at-matrix):not(.at-timer-ring) > [class$="-right"] { grid-area: right; flex-direction: row !important; align-items: center !important; margin-right: 50px !important; }
+      /* battery3d: shrink the drawn battery and the level */
+      :host(.eac-compact) .at-battery3d > .b3d-icon { width: 34px; height: 17px; padding: 1px; border-radius: 4px; }
+      :host(.eac-compact) .at-battery3d > .b3d-icon::after { right: -5px; top: 4px; width: 3px; height: 7px; }
+      :host(.eac-compact) .at-battery3d .b3d-bolt { font-size: 0.75rem; }
+      :host(.eac-compact) .at-battery3d .b3d-level { font-size: 1.2rem; }
       .eac-test-mode-banner {
         background: rgba(255, 165, 0, 0.92);
         color: #000;
@@ -11997,20 +12064,21 @@ class EasyAlertCard extends LitElement {
       .eac-history-clear {
         font-size: 0.70rem;
         background: transparent;
-        border: 1px solid rgba(255,255,255,0.2);
-        color: rgba(255,255,255,0.5);
+        /* HA theme colours, so the buttons show on light themes too (#251 upstream) */
+        border: 1px solid var(--divider-color, rgba(255,255,255,0.2));
+        color: var(--secondary-text-color, rgba(255,255,255,0.5));
         border-radius: 10px;
         padding: 2px 8px;
         cursor: pointer;
       }
-      .eac-history-clear:hover { color: rgba(255,255,255,0.85); border-color: rgba(255,255,255,0.4); }
+      .eac-history-clear:hover { color: var(--primary-text-color, rgba(255,255,255,0.85)); border-color: var(--secondary-text-color, rgba(255,255,255,0.4)); }
       .eac-history-close {
         font-size: 0.82rem;
         font-weight: 600;
-        background: rgba(255,255,255,0.1);
-        border: 1px solid rgba(255,255,255,0.22);
+        background: var(--secondary-background-color, rgba(255,255,255,0.1));
+        border: 1px solid var(--divider-color, rgba(255,255,255,0.22));
         border-radius: 6px;
-        color: rgba(255,255,255,0.85);
+        color: var(--primary-text-color, rgba(255,255,255,0.85));
         cursor: pointer;
         padding: 4px 10px;
         min-width: 36px;
@@ -12019,7 +12087,7 @@ class EasyAlertCard extends LitElement {
         line-height: 1.4;
       }
       .eac-history-close:hover,
-      .eac-history-close:active { background: rgba(255,255,255,0.18); color: #fff; }
+      .eac-history-close:active { background: var(--divider-color, rgba(255,255,255,0.18)); color: var(--primary-text-color, #fff); }
       .eac-history-list {
         max-height: 220px;
         overflow-y: auto;
@@ -13000,7 +13068,8 @@ class EasyAlertCard extends LitElement {
       .eac-has-accent .at-diamond,    .eac-has-accent .at-quantum,
       .eac-has-accent .at-countdown,  .eac-has-accent .at-hourglass,
       .eac-has-accent .at-timer-pulse,.eac-has-accent .at-timer-ring,
-      .eac-has-accent .at-storm,      .eac-has-accent .at-frost {
+      .eac-has-accent .at-storm,      .eac-has-accent .at-frost,
+      .eac-has-accent .at-battery3d {
         border-color: var(--eac-accent-color) !important;
       }
       .eac-has-accent .at-emergency [class$="-badge"],  .eac-has-accent .at-alarm [class$="-badge"],
@@ -13032,7 +13101,8 @@ class EasyAlertCard extends LitElement {
       .eac-has-accent .at-nebula [class$="-badge"],     .eac-has-accent .at-prism [class$="-badge"],
       .eac-has-accent .at-arcade [class$="-badge"],     .eac-has-accent .at-diamond [class$="-badge"],
       .eac-has-accent .at-quantum [class$="-badge"],    .eac-has-accent .at-storm [class$="-badge"],
-      .eac-has-accent .at-frost [class$="-badge"] {
+      .eac-has-accent .at-frost [class$="-badge"],
+      .eac-has-accent .at-battery3d [class$="-badge"] {
         color: var(--eac-accent-color) !important;
       }
 

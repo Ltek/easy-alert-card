@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.19.56
+// Version: v2026.11.23.57
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-view")
 );
@@ -11,7 +11,7 @@ const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.11.19.56";
+const CARD_VERSION = "2026.11.23.57";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2053,6 +2053,10 @@ const ET = {
     inherited_theme: "theme",
     tri_default: "Default ({v})",
     tri_default_note: "Default: {v}",
+    snooze_menu_dismiss: "Add Dismiss to the 💤 menu",
+    snooze_menu_dismiss_help: "Dismiss hides the alert until its entity changes, instead of for a set time.",
+    compact: "Compact layout",
+    compact_help: "Icon and badge on the top row, the message on its own full-width row below. Makes each alert shorter.",
     clear_clock_size: "Clock size",
     clear_clock_size_help: "Makes the clock next to the weather bigger. 2× is about as tall as the temperature in the Wall panel style.",
     clear_forecast_show_date: "Show the date row in the forecast",
@@ -7317,6 +7321,7 @@ class EasyAlertCardEditor extends LitElement {
         <div class="rs-section-title">${this._t("theme_layout")}</div>
         ${this._sizeControl(this._t("theme_card_height"), ts.card_height, cfg.card_height || 80, 40, 400, set("card_height"), { inherited: cfg.card_height })}
         ${(ts.card_height || cfg.card_height) ? this._triControl(this._t("card_height_fill"), ts.card_height_fill, !!cfg.card_height_fill, set("card_height_fill")) : ""}
+        ${!cfg.vertical ? this._triControl(this._t("compact"), ts.compact, !!cfg.compact, set("compact")) : ""}
         ${this._sizeControl(this._t("theme_font_scale"), ts.font_scale, cfg.font_scale || 1, 0.6, 3, set("font_scale"), { step: 0.1, unit: "×", inherited: cfg.font_scale })}
         ${this._triControl(this._t("text_align_center"), ts.text_align === "center" ? true : ts.text_align === "left" ? false : undefined, cfg.text_align === "center",
           (v) => this._setThemeStyle(theme, { text_align: v === true ? "center" : v === false ? "left" : undefined }))}
@@ -7350,7 +7355,7 @@ class EasyAlertCardEditor extends LitElement {
     const open = this._gdOpen || (this._gdOpen = new Set());
     const isSet = (k, dflt) => cfg[k] !== undefined && cfg[k] !== dflt;
     const MOD = {
-      look: ["ha_theme", "vertical", "text_align", "large_buttons", "card_height", "card_height_fill", "font_scale", "card_border", "card_background"].some((k) => isSet(k)) || cfg.severity_border === false,
+      look: ["ha_theme", "vertical", "text_align", "large_buttons", "card_height", "card_height_fill", "compact", "font_scale", "card_border", "card_background"].some((k) => isSet(k)) || cfg.severity_border === false,
       cycling: isSet("cycle_interval", 5) || isSet("cycle_animation", "fold") || !!cfg.disable_animation,
       controls: ["show_snooze_bar", "show_snooze_button", "show_history_button", "show_counter", "show_dismiss_bar"].some((k) => cfg[k] === false),
       snooze: !!cfg.snooze_default_duration || !!cfg.swipe_to_snooze,
@@ -7428,6 +7433,14 @@ class EasyAlertCardEditor extends LitElement {
           <span class="eac-ff-label">${this._t("card_height_fill")}</span></div>
           <div class="helper-text">${this._t("card_height_fill_help")}</div>` : ""}
       </div>
+      ${!cfg.vertical ? html`
+      <div class="form-row">
+        <div class="eac-ff">
+          <ha-checkbox .checked="${!!cfg.compact}"
+            @change="${(e) => this._fireConfig({ ...this._config, compact: e.target.checked || undefined })}"></ha-checkbox>
+          <span class="eac-ff-label">${this._t("compact")}</span></div>
+        <div class="helper-text">${this._t("compact_help")}</div>
+      </div>` : ""}
       <div class="form-row">
         <ha-input
           type="number"
@@ -7630,6 +7643,14 @@ class EasyAlertCardEditor extends LitElement {
         </div>
         <div class="helper-text">${this._t("snooze_default_duration_help")}</div>
       </div>
+      ${!cfg.snooze_default_duration ? html`
+      <div class="form-row">
+        <div class="eac-ff">
+          <ha-checkbox .checked="${!!cfg.snooze_menu_dismiss}"
+            @change="${(e) => this._fireConfig({ ...this._config, snooze_menu_dismiss: e.target.checked || undefined })}"></ha-checkbox>
+          <span class="eac-ff-label">${this._t("snooze_menu_dismiss")}</span></div>
+        <div class="helper-text">${this._t("snooze_menu_dismiss_help")}</div>
+      </div>` : ""}
       <div class="form-row">
         <div class="form-row-inline">
           <div class="eac-ff">
@@ -8324,7 +8345,7 @@ class EasyAlertCardEditor extends LitElement {
       if (r.field === "device_class") (r.values || [r.value]).forEach((v) => add("class", v));
     }
     for (const a of preset?.alerts || []) {
-      if (a.device_class) add("class", a.device_class);
+      [].concat(a.device_class || []).forEach((v) => add("class", v));
       if (a.entity_filter) add("domain", String(a.entity_filter).replace(/\.\*?$/, "").replace(/\*$/, ""));
       if (a.rule_set && typeof a.rule_set === "object" && a.rule_set.watch === "notifications") add("notify", "");
       if (a.entity === "" || a.camera_entity === "") add("pick", "");
@@ -8583,7 +8604,7 @@ class EasyAlertCardEditor extends LitElement {
     const entityLabel = alert.entity_filter
       ? `[${this._t("entity_filter")}: "${alert.entity_filter}"]`
       : alert.device_class
-      ? `[${this._t("device_class")}: "${alert.device_class}"]`
+      ? `[${this._t("device_class")}: "${[].concat(alert.device_class).join(", ")}"]`
       : alert.rule_set && !alert.entity
       ? this._ruleSetLabel(alert.rule_set)
       : alert.entity || (this._lang === "it" ? "(non impostato)" : "(not set)");
@@ -9523,7 +9544,7 @@ class EasyAlertCardEditor extends LitElement {
     const alert = (this._config.alerts || [])[index] || {};
     const arr = (v) => (Array.isArray(v) ? v : (v ? [v] : []));
     const all = [], any = [];
-    if (alert.device_class) all.push({ field: "device_class", op: "in", values: [alert.device_class] });
+    if (arr(alert.device_class).length) all.push({ field: "device_class", op: "in", values: arr(alert.device_class) });
     if (arr(alert.label_filter).length) all.push({ field: "label", op: "in", values: arr(alert.label_filter) });
     if (arr(alert.area_filter).length) all.push({ field: "area", op: "in", values: arr(alert.area_filter) });
     if (alert.entity_filter) {
@@ -9540,17 +9561,18 @@ class EasyAlertCardEditor extends LitElement {
     if (any.length) groups.push({ mode: "include", match: "any", rules: any });
     const exclude = arr(alert.entity_filter_exclude || alert.device_class_exclude);
     if (exclude.length) groups.push({ mode: "exclude", match: "any", rules: [{ field: "entity_id", op: "in", values: exclude }] });
+    if (arr(alert.label_filter_exclude).length) groups.push({ mode: "exclude", match: "any", rules: [{ field: "label", op: "in", values: arr(alert.label_filter_exclude) }] });
     if (!groups.length) return;
     const list = this._ruleSets();
     const taken = new Set(list.map((rs) => String(rs.id)));
-    const base = String(alert.name || alert.device_class || alert.entity_filter || "rule_set").toLowerCase()
+    const base = String(alert.name || [].concat(alert.device_class || [])[0] || alert.entity_filter || "rule_set").toLowerCase()
       .replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "") || "rule_set";
     let id = base, n = 2;
     while (taken.has(id)) id = `${base}_${n++}`;
     const rs = { id, name: alert.name || `${this._t("ruleset_default_name")} ${list.length + 1}`, groups };
     const alerts = [...(this._config.alerts || [])];
     const a = { ...alert, rule_set: id };
-    for (const k of ["entity_filter", "device_class", "label_filter", "area_filter", "entity_filter_exclude", "device_class_exclude"]) delete a[k];
+    for (const k of ["entity_filter", "device_class", "label_filter", "area_filter", "entity_filter_exclude", "device_class_exclude", "label_filter_exclude"]) delete a[k];
     alerts[index] = a;
     const next = new Map(this._alertModeChoice); next.set(index, "rs_entity"); this._alertModeChoice = next;
     this._fireConfig({ ...this._config, rule_sets: [...list, rs], alerts });

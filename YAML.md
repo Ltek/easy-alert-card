@@ -45,6 +45,7 @@ alerts:
 | `clear_double_tap_action` | `object` | — | Double-tap action for the all-clear card |
 | `show_widget_in_cycle` | `boolean` | `false` | Insert the clear widget as a slide in the alert cycle |
 | `snooze_default_duration` | `number` | *(menu)* | Fixed snooze duration in hours (`0.5`, `1`, `4`, `8`, `24`). Omit for menu. |
+| `snooze_menu_dismiss` | `boolean` | `false` | Adds **Dismiss** to the 💤 snooze menu: hides the alert until its entity changes |
 | `show_snooze_bar` | `boolean` | `true` | Set `false` to hide the amber snooze reactivation bar and pill |
 | `large_buttons` | `boolean` | `false` | Always-visible pill-shaped 💤 and 📋 buttons |
 | `swipe_to_snooze` | `boolean` | `false` | Left-swipe gesture to snooze on touch devices |
@@ -58,6 +59,7 @@ alerts:
 | `active_state_entity` | `string` | — | **Per-alert.** `input_boolean.*` entity to write `on`/`off` to when this specific alert becomes active or clears. Each alert can target a different boolean. Works only while the browser tab is open. |
 | `card_height` | `number` | *(auto)* | Fixed card height in px — prevents layout shifts when cycling |
 | `card_height_fill` | `boolean` | `false` | With `card_height`: stretch every alert block (background + severity border) to the full height instead of centering it, so short and long alerts are the same size. Horizontal layout only (vertical always fills). Also a custom-theme key |
+| `compact` | `boolean` | `false` | Icon and badge on the top row, the message on its own full-width row below (shorter alerts). Not with `vertical`. Also a custom-theme key |
 | `font_scale` | `number` | `1` | **New in 1.3.9.9.7** — proportional zoom for HD / 4K / wall-panel displays. `1` = normal, `1.5` = 50% larger, `2` = double. May require bumping `grid_options.rows`. |
 | `card_border` | `boolean` | `false` | Show the standard HA border around the card at all times |
 | `severity_border` | `boolean` | `true` | Show the 1px severity-colored border around each alert block. Set `false` to keep badge/icon color coding without the border. Width themeable via `--atc-severity-border-width`. |
@@ -111,7 +113,7 @@ alerts:
 | `rule_set` | `string\|object` | ✅* | Id of a [rule set](#rule-sets) (one alert per match), or inline rules — on a single-entity alert, its extra conditions |
 | `entity_filter` | `string` | ✅* | Text filter — supports `*` wildcard (replaces `entity`) |
 | `entity_filter_exclude` | `list` | ❌ | Entity IDs to exclude from `entity_filter` or `device_class` match |
-| `device_class` | `string` | ✅* | HA device class (e.g. `smoke`, `battery`, `motion`) — auto-discovers all matching entities |
+| `device_class` | `string\|list` | ✅* | HA device class (e.g. `smoke`, `battery`, `motion`) — auto-discovers all matching entities |
 | `show_filter_name` | `boolean` | `true` | Set `false` to hide the entity friendly name below the message |
 | `attribute` | `string` | ❌ | Attribute to check instead of state — supports dot-notation (e.g. `activity.0.forecast`) |
 | `operator` | `string` | ❌ | `=` `!=` `>` `<` `>=` `<=` `contains` `not_contains` (default: `=`) |
@@ -177,6 +179,7 @@ alerts:
 | `overlay` | `boolean` | `true` | `false` keeps this alert out of the overlay banner |
 | `trigger_delay` | `number` | ❌ | Only alert if the condition holds for N seconds (like an automation's `for:`) |
 | `label_filter` / `area_filter` | `string\|list` | ❌ | *Legacy filters* — HA label / area; the editor converts them into a rule set |
+| `label_filter_exclude` | `string\|list` | ❌ | *Legacy filter* — skip entities that carry any of these HA labels, even when they match the other filters (AlertTicker 1.3.29); the editor converts it into the rule set too |
 | `device_class_exclude` | `list` | ❌ | *Legacy* — entities excluded from a `device_class` match |
 | `group` / `group_min` | `boolean` / `number` | `false` / `3` | Show matching entities as one summary slide once at least N are active |
 | `group_message` / `group_secondary_text` | `string` | ❌ | Summary text — `{count}`, `{names}`, Jinja2 |

@@ -1,5 +1,16 @@
 # Changelog
 
+## v2026.11.23.57
+
+From AlertTicker Card 1.3.28–1.3.30:
+
+- **Fixed: `device_class` as a list** (`device_class: [door, window]`) matched nothing; any of the listed classes now matches. Also in the editor's convert-to-rule-set and when an old config is converted. AlertTicker [#250](https://github.com/djdevil/AlertTicker-Card/issues/250).
+- **`label_filter_exclude`** is read: entities with any of these HA labels are skipped, as in AlertTicker 1.3.29 ([#249](https://github.com/djdevil/AlertTicker-Card/issues/249)). Old configs are converted into a rule set with a label exclusion.
+- **Fixed: the History ✕ and Clear buttons were invisible on light themes** unless *Adapt to HA theme* was on. They now use the HA theme colours. AlertTicker [#251](https://github.com/djdevil/AlertTicker-Card/issues/251).
+- **Dismiss in the 💤 snooze menu** (`snooze_menu_dismiss`, Global Defaults → Snooze): hides the alert until its entity changes. AlertTicker [#252](https://github.com/djdevil/AlertTicker-Card/issues/252).
+- **Compact layout** (`compact`, Global Defaults → Look, and per custom theme under Layout): icon and badge on the top row, the message full width below. The right-hand value stays clear of the 💤 / history buttons, and the battery3d battery shrinks. AlertTicker [#253](https://github.com/djdevil/AlertTicker-Card/issues/253).
+- **battery3d**: a picked icon or emoji now replaces the drawn battery, like a custom image (the theme's own 🔋 keeps it); `icon_size` applies to it; a custom accent colour now colours the border and badge.
+
 ## v2026.11.19.56
 
 - **Fixed: editor toggles and checkboxes had no labels on Home Assistant 2026.11.** HA removed the `ha-formfield` component the editor used for all 49 of them. They now use the editor's own label row; clicking a label still toggles it. Reported in AlertTicker Card [#246](https://github.com/djdevil/AlertTicker-Card/issues/246).
