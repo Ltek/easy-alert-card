@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.11.27.58
+
+- **The overlay now follows snooze and dismiss.** A snoozed alert doesn't show a banner until its snooze ends, and a dismissed one until its entity changes, the same as on the card. This covers single alerts, each entity of an alert that matches many, and rotation. Snoozing or dismissing an alert while its banner shows closes the banner. Requested in AlertTicker Card [#254](https://github.com/djdevil/AlertTicker-Card/issues/254).
+- **Fixed: the Dismiss action did nothing on a collapsed group.** As a group tap, hold or double-tap action, Dismiss now dismisses every alert in the group; on an alert inside an expanded group it still dismisses only that one. Each comes back when its own entity changes. Requested in AlertTicker Card [#255](https://github.com/djdevil/AlertTicker-Card/issues/255).
+
 ## v2026.11.23.57
 
 From AlertTicker Card 1.3.28–1.3.30:

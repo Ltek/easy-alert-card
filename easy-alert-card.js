@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.23.57
+// Version: v2026.11.27.58
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.23.57";
+const CARD_VERSION = "2026.11.27.58";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2861,6 +2861,27 @@ const _ATC_OVERLAY = (() => {
     return _atcAlertMatches(hass, a, _ovCtx(hass));
   }
 
+  // Snoozed / dismissed alerts (#254 upstream): the overlay skips what the card hides. The
+  // card keeps both in this browser (eac-snooze: key → expiry; eac-dismissed: key → the
+  // entity's last_changed when dismissed). Read once per watcher check.
+  let _muteCache = null;
+  function _ovMuteState() {
+    if (_muteCache) return _muteCache;
+    let sn = {}, dm = {};
+    try { sn = JSON.parse(localStorage.getItem("eac-snooze") || "{}") || {}; } catch (_) {}
+    try { dm = JSON.parse(localStorage.getItem("eac-dismissed") || "{}") || {}; } catch (_) {}
+    return (_muteCache = { sn, dm });
+  }
+  /** Same key as the card's _snoozeKey for this alert on entity `eid`. */
+  function _ovMuted(hass, a, eid) {
+    if (!a || !eid) return false;
+    const key = `${eid}||${a.attribute || ""}||${a.operator || "="}||${JSON.stringify(a.state)}`;
+    const { sn, dm } = _ovMuteState();
+    if (sn[key] && sn[key] > Date.now()) return true;
+    const lsc = dm[key];
+    return !!lsc && lsc === hass?.states?.[eid]?.last_changed;
+  }
+
   // overlay_max_age_<info|warning|critical> (seconds; 0 = no limit): the overlay skips a
   // notification older than this, e.g. one that reached a device after it woke up. The card
   // itself still lists it (notifications_retention). ok / style / timer use the info limit.
@@ -2893,7 +2914,7 @@ const _ATC_OVERLAY = (() => {
   const _OV_ROT_MAX = 10;
   function _ovFilterRotationItems(hass, a, i, reg, tLang) {
     const matches = _findAllFilterMatches(hass, a)
-      .filter(([eid, es]) => !_ovTooOld(reg.config, a, es) && !_ovShownNotif.has(_ovNotifKey(eid, es)));
+      .filter(([eid, es]) => !_ovTooOld(reg.config, a, es) && !_ovShownNotif.has(_ovNotifKey(eid, es)) && !_ovMuted(hass, a, eid));
     if (!matches.length) return [];
     const cat     = (THEME_META[a.theme] || {}).category || "info";
     const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "🔔";
@@ -3054,6 +3075,7 @@ const _ATC_OVERLAY = (() => {
   }
 
   function _tick() {
+    _muteCache = null;
     const rawHass = _getHass();
     if (!rawHass) return;
     let notifyHass = null; // rawHass + synthetic notification entities, built on first use
@@ -3077,7 +3099,7 @@ const _ATC_OVERLAY = (() => {
         const curActive = new Set();
         reg.alerts.forEach((a, i) => {
           try {
-            if (!_evalAlert(hass, a, prevMap, id, i, reg.config)) {
+            if (!_evalAlert(hass, a, prevMap, id, i, reg.config) || (!_atcIsFilterAlert(a) && _ovMuted(hass, a, a.entity))) {
               // Condition false — cancel any pending trigger_delay
               const dk = id + ":" + i;
               if (_ovDelayTimers.has(dk)) { clearTimeout(_ovDelayTimers.get(dk)); _ovDelayTimers.delete(dk); }
@@ -3128,7 +3150,8 @@ const _ATC_OVERLAY = (() => {
         // restart it from index 0, producing the "only first alert, flashing"
         // symptom reported in #229 by @ThomDyson.
         const isRotatingThisCard = _rotation && _rotation.cardId === id;
-        if (!isRotatingThisCard && _currentWatcherAlert && _currentWatcherAlert.id === id && !curActive.has(_currentWatcherAlert.alertIdx)) {
+        if (!isRotatingThisCard && _currentWatcherAlert && _currentWatcherAlert.id === id && (!curActive.has(_currentWatcherAlert.alertIdx)
+            || (_currentWatcherAlert.eid && _ovMuted(hass, reg.alerts[_currentWatcherAlert.alertIdx], _currentWatcherAlert.eid)))) {
           _hide();
         }
 
@@ -3269,6 +3292,7 @@ const _ATC_OVERLAY = (() => {
             let firedFilter = false;
             for (const [eid, fes] of allMatches) {
               if (notifiedEids.has(eid)) continue;
+              if (_ovMuted(hass, a, eid)) continue;
               const nKey = _ovNotifKey(eid, fes);
               if (_ovTooOld(reg.config, a, fes) || (nKey && _ovShownNotif.has(nKey))) { notifiedEids.add(eid); continue; }
               const key = id + ":" + eid + ":" + i;
@@ -3298,7 +3322,7 @@ const _ATC_OVERLAY = (() => {
               const paintCfg = reg.config, paintTheme = a.theme;
               notifiedEids.add(eid);
               _ovMarkShown(nKey);
-              _currentWatcherAlert = { id, alertIdx: i };
+              _currentWatcherAlert = { id, alertIdx: i, eid };
               firedFilter = true;
               filterMsgPromise.then(resolvedMsg => {
                 const parts = filterSecondary ? [filterSecondary] : [];
@@ -6172,7 +6196,9 @@ class EasyAlertCard extends LitElement {
       }
       case "dismiss": {
         const target = this._activeAlerts && this._activeAlerts[this._currentIndex];
-        if (target) this._dismissAlert(target);
+        // A collapsed group has no entity of its own: dismiss every alert in it (#255 upstream)
+        if (target?._isGroup) (target._members || []).forEach((m) => this._dismissAlert(m));
+        else if (target) this._dismissAlert(target);
         break;
       }
       case "undismiss": {
