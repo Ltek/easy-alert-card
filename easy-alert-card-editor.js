@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.29.59
+// Version: v2026.11.29.60
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-view")
 );
@@ -11,7 +11,7 @@ const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.11.29.59";
+const CARD_VERSION = "2026.11.29.60";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2082,6 +2082,10 @@ const ET = {
     overlay_size_help: "100 × 100 = the whole screen. A number is a share of the screen; 600px is a fixed size.",
     overlay_close_button: "Close button (✕)",
     overlay_tap_outside: "Tap outside the card to close it",
+    overlay_wake_title: "Wake the screen",
+    overlay_wake: "Stop the screensaver and turn the screen on first",
+    overlay_hold_screensaver: "Keep the screensaver off while the popup is open",
+    overlay_wake_help: "Kiosk Satellite tablets only; other devices ignore this. On the Companion app, Home Assistant has to wake the device (README, \"Waking the screen\").",
     overlay_test: "Test overlay",
     overlay_test_help: "Shows the real banner now, with these settings and a sample alert. Try it on your phone to see where the banner lands. ▶ next to an alert below previews that alert.",
     overlay_test_sample: "This is a test of the overlay",
@@ -8253,6 +8257,10 @@ class EasyAlertCardEditor extends LitElement {
           <div class="helper-text">${this._t("overlay_size_help")}</div>
           ${cfg.overlay_dismissible !== false ? html`${check("overlay_close_button", "overlay_close_button")}${check("overlay_tap_outside", "overlay_tap_outside")}` : ""}
         </div>` : ""}
+      <div class="rs-section-title" style="margin-top:10px">${this._t("overlay_wake_title")}</div>
+      ${check("overlay_wake", "overlay_wake", card)}
+      ${card ? check("overlay_hold_screensaver", "overlay_hold_screensaver") : ""}
+      <div class="helper-text">${this._t("overlay_wake_help")}</div>
     `;
   }
 

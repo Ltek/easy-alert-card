@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.29.59
+// Version: v2026.11.29.60
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.29.59";
+const CARD_VERSION = "2026.11.29.60";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2662,6 +2662,42 @@ const _ATC_OVERLAY = (() => {
     } catch (_) {}
   }
 
+  // ── Screen wake (roadmap Phase 2) ──────────────────────────────────────────
+  // On Kiosk Satellite the page keeps running behind the screensaver and with the screen off,
+  // so before showing it stops the screensaver and turns the screen on, then waits for the
+  // screensaver to report it stopped (or 1.5 s). Its API returns promises that never reject.
+  // overlay_wake: default on for a card popup, off for banners. Other devices: Home Assistant
+  // sends the Companion app's commands (README); a sleeping Companion page can't wake itself.
+  const _ks = () => (window.kioskSatellite?.platform === "kiosksatellite" ? window.kioskSatellite : null);
+  const _wantsWake = (cfg) => !!_ks() && (cfg?.overlay_wake ?? (cfg?.overlay_content === "card" && !!cfg?.overlay_card));
+  const _within = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => setTimeout(() => r(null), ms))]);
+  async function _ksWake() {
+    const ks = _ks();
+    if (!ks) return;
+    const st = await _within(ks.getKioskState?.(), 800);
+    const saver = st ? !!st.screensaver?.active : true;   // unknown state: wake anyway
+    const off = st ? st.screenOn === false : true;
+    if (!saver && !off) return;                          // awake: nothing to do (no idle-timer reset)
+    let stopped = null;
+    if (saver) {
+      stopped = new Promise((r) => {
+        const done = () => { window.removeEventListener("kiosksatellite:screensaverstop", done); r(); };
+        window.addEventListener("kiosksatellite:screensaverstop", done);
+        setTimeout(done, 1500);
+      });
+      await _within(ks.stopScreensaver?.(), 1000);
+    }
+    if (off) await _within(ks.screenOn?.(), 1000);
+    if (stopped) await stopped;
+  }
+  let _ksHeld = false;
+  function _ksHold(on) {
+    const ks = _ks();
+    if (!ks || on === _ksHeld) return;
+    _ksHeld = on;
+    try { ks.setInteractionActive?.(on); } catch (_) {}
+  }
+
   // ── Card popup (overlay_content: card) ─────────────────────────────────────
   // A full card (overlay_card, any type) instead of the banner. Built when it opens and removed
   // when it closes, so camera streams stop. While it is open it supersedes the page: watcher
@@ -2734,6 +2770,7 @@ const _ATC_OVERLAY = (() => {
     p.root.removeAttribute("open");
     p.body.replaceChildren(); // removes the card: streams stop
     _pp = null;
+    _ksHold(false);
     if (_ppRotDone) { // a popup from a rotation stays closed until its alerts clear
       const done = _rotDone.get(_ppRotDone.cardId) || new Set();
       _ppRotDone.keys.forEach((k) => done.add(k));
@@ -2746,7 +2783,7 @@ const _ATC_OVERLAY = (() => {
     _ensureStyle();
     hass = hass || _getHass();
     const sig = JSON.stringify(cfg.overlay_card) + "|" + [cfg.overlay_title, cfg.overlay_width, cfg.overlay_height,
-      cfg.overlay_close_button, cfg.overlay_tap_outside, cfg.overlay_dismissible, cfg.overlay_duration].join("|");
+      cfg.overlay_close_button, cfg.overlay_tap_outside, cfg.overlay_dismissible, cfg.overlay_duration, cfg.overlay_hold_screensaver].join("|");
     if (_ppOpen() && _pp.sig === sig) { // the same popup: keep it (and its streams), refresh the title
       const tEl = _pp.panel.querySelector(".eac-pp-title");
       if (tEl) tEl.textContent = _ppTitle(cfg, msg, hass);
@@ -2787,6 +2824,7 @@ const _ATC_OVERLAY = (() => {
     if (typeof root.showPopover === "function") { try { root.setAttribute("popover", "manual"); root.showPopover(); } catch (_) {} }
     _pp = { root, panel, body, el: null, sig, cfg, timer: null, hassPoll: null, hass };
     _ppRotDone = fromRot;
+    if (cfg.overlay_hold_screensaver !== false) _ksHold(true); // Kiosk Satellite: no screensaver over it
     // Touching the popup restarts its timer; Escape closes it.
     for (const ev of ["pointerdown", "keydown", "wheel"]) panel.addEventListener(ev, () => _ppArmTimer(), { passive: true });
     _pp.onKey = (e) => { if (e.key === "Escape" && dismissible && _ppOpen()) { e.stopPropagation(); _ppClose(); } };
@@ -2802,7 +2840,18 @@ const _ATC_OVERLAY = (() => {
     }, 250);
   }
 
-  function _paint(icon, cat, badge, msg, cfg, theme, secondary, cameraUrl, cameraLive, camHass, camState, counterText) {
+  /** Paints the banner or popup; on Kiosk Satellite, wakes the screen first when asked to. */
+  function _paint(...args) {
+    const cfg = args[4] || {};
+    if (_wantsWake(cfg) && !cfg.__eacWoken) {
+      const a = args.slice(); a[4] = { ...cfg, __eacWoken: true };
+      _ksWake().then(() => { try { _paintNow(...a); } catch (_) {} });
+      return;
+    }
+    return _paintNow(...args);
+  }
+
+  function _paintNow(icon, cat, badge, msg, cfg, theme, secondary, cameraUrl, cameraLive, camHass, camState, counterText) {
     if (cfg?.overlay_content === "card" && cfg.overlay_card && typeof cfg.overlay_card === "object" && !cfg.__eacInside) {
       _ppShow(cfg, msg, camHass);
       return;
@@ -3013,6 +3062,58 @@ const _ATC_OVERLAY = (() => {
   // trigger_delay tracking for overlay (mirrors card-side logic for when card is not mounted)
   const _ovDelayTimers = new Map(); // "cardId:i" → setTimeout ID
   const _ovDelayActive = new Set(); // "cardId:i" keys whose delay has elapsed
+
+  // ── Push from automations (roadmap Phase 3b) ───────────────────────────────
+  // An automation fires the event easy_alert_show; every browser with this card loaded shows it
+  // at once. data: card (any card config → popup) or message (→ banner), plus optional title,
+  // theme, icon, badge, duration, position, width, height, dismissible, wake, users (HA user
+  // names or ids to show it for; empty = everyone). Home Assistant only lets admin users
+  // subscribe to custom events, so for other users this does nothing (use a helper entity
+  // and an ordinary alert instead). No secrets in the event: every admin browser receives it.
+  const PUSH_EVENT = "easy_alert_show";
+  let _pushConn = null, _pushUnsub = null;
+  function _pushEnsure(hass) {
+    const conn = hass?.connection;
+    if (!conn || conn === _pushConn || hass.user?.is_admin !== true || typeof conn.subscribeEvents !== "function") return;
+    if (_pushUnsub) { try { _pushUnsub.then?.((u) => u?.()); } catch (_) {} }
+    _pushConn = conn;
+    _pushUnsub = conn.subscribeEvents((ev) => { try { _onPush(ev); } catch (_) {} }, PUSH_EVENT).catch(() => null);
+  }
+  function _onPush(ev) {
+    const d = ev?.data || {};
+    const hass = _getHass();
+    const users = [].concat(d.users ?? []).map(String).filter(Boolean);
+    if (users.length && !users.some((u) => u === hass?.user?.name || u === hass?.user?.id)) return;
+    if (_isDupe("push:" + JSON.stringify(d))) return;    // a retrying automation doesn't stack popups
+    const base = {
+      ...(d.duration != null ? { overlay_duration: Number(d.duration) } : {}),
+      ...(d.position ? { overlay_position: String(d.position) } : {}),
+      ...(d.dismissible === false ? { overlay_dismissible: false } : {}),
+      ...(d.wake != null ? { overlay_wake: !!d.wake } : {}),
+    };
+    if (d.card && typeof d.card === "object" && d.card.type) {
+      const cfg = { ...base, overlay_content: "card", overlay_card: d.card, overlay_title: d.title,
+        overlay_width: d.width, overlay_height: d.height, ...(d.wake == null ? { overlay_wake: true } : {}) };
+      _paint("", "info", "", String(d.message ?? ""), cfg, d.theme, "", null, false, hass, null);
+      return;
+    }
+    const msg = String(d.message ?? d.title ?? "");
+    if (!msg) return;
+    const meta = THEME_META[d.theme] || {};
+    const cat = meta.category || "info";
+    const tLang = T[(hass?.language || "en").split("-")[0]] || T.en;
+    const rawIcon = d.icon || meta.icon || "🔔";
+    const icon = /^[\w-]+:/.test(rawIcon) ? `<ha-icon icon="${String(rawIcon).replace(/"/g, "")}"></ha-icon>` : _ovEsc(rawIcon);
+    const badge = d.badge === false ? "" : _ovEsc(d.badge || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label }[cat] ?? tLang.info_label));
+    _currentWatcherAlert = null;
+    _paint(icon, cat, badge, _ovEsc(msg), base, d.theme, d.title && d.message ? _ovEsc(String(d.title)) : "", null, false, hass, null);
+  }
+  const _ovEsc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  // Subscribe as soon as Home Assistant's page is there, even with no overlay card on it.
+  try {
+    let tries = 0;
+    const t = setInterval(() => { const h = _getHass(); if (h?.connection || ++tries > 120) { clearInterval(t); _pushEnsure(h); } }, 1000);
+  } catch (_) {}
 
   function _getHass() {
     try { return document.querySelector("home-assistant")?.hass ?? null; } catch (_) { return null; }
@@ -3258,6 +3359,7 @@ const _ATC_OVERLAY = (() => {
     _muteCache = null;
     const rawHass = _getHass();
     if (!rawHass) return;
+    _pushEnsure(rawHass); // follows reconnects to a new connection
     let notifyHass = null; // rawHass + synthetic notification entities, built on first use
     const ppOpen = _ppOpen();
     for (const [id, reg] of _regs) {

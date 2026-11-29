@@ -669,6 +669,65 @@ alerts:
 
 The popup is card-wide: every alert of that card opens it. For other alerts with a banner, use a second Easy Alert Card.
 
+#### Waking the screen
+
+A popup on a dark tablet, or behind its screensaver, isn't seen. How the screen is woken depends on what shows the dashboard:
+
+- **Kiosk Satellite:** the card does it. Before showing a card popup it stops the screensaver and turns the screen on, waits until the screensaver is gone, then opens the popup. While the popup is open, the screensaver stays off. Settings on the Overlay page: **Stop the screensaver and turn the screen on first** (`overlay_wake`; on by default for a card popup, off for banners) and **Keep the screensaver off while the popup is open** (`overlay_hold_screensaver`, default on).
+- **Home Assistant Companion app:** a sleeping phone or tablet pauses the dashboard, so the card on it can't wake it. Let Home Assistant do it, from the same trigger as the alert:
+
+  ```yaml
+  # Android: turn the screen on and bring the dashboard to the front
+  - action: notify.mobile_app_wall_tablet
+    data:
+      message: command_screen_on
+      data: { command: keep_screen_on }
+  - action: notify.mobile_app_wall_tablet
+    data:
+      message: command_webview
+      data: { command: /dashboard-wall/0 }
+  # iOS (Companion kiosk mode, app open): drop the screensaver
+  - action: notify.mobile_app_ipad
+    data:
+      message: kiosk_hide_screensaver
+  ```
+
+  `command_screen_on` doesn't unlock a lock screen, so this suits a device with no lock screen that runs the Companion app as its kiosk. The first `command_webview` asks for the *Display over other apps* permission.
+- **Any other browser:** it can't wake its screen; the popup or banner shows when someone looks.
+
+**Kiosk Satellite tip:** its *Filter dashboard updates* optimization (on by default) drops state changes for entities that aren't shown on the current view. An alert on a sensor that isn't on the tablet's view may then never trigger there. Turn the optimization off, or show the sensor on the view.
+
+#### Showing an alert from an automation
+
+**With an ordinary alert** (works for every user): let the automation change a helper, and give the card an alert on it. For example, an `input_button.front_popup` that the automation presses, and an alert with `entity: input_button.front_popup` and **Trigger on ANY state change** (`on_change: true`). All the alert's settings apply: popup or banner, snooze, wake.
+
+**With an event** (shows at once, admin users only): fire `easy_alert_show`, and every browser with Easy Alert Card loaded shows it, on any view:
+
+```yaml
+- event: easy_alert_show
+  event_data:
+    title: "Front door"
+    card:                       # a card → popup; leave it out for a banner
+      type: picture-entity
+      entity: camera.front_door_live
+      camera_view: live
+    users: [Wallpanel]          # optional: only these Home Assistant users (name or id)
+```
+
+| Field | | |
+|---|---|---|
+| `card` | | Any card config: shown as a popup. Without it, `message` is shown as a banner |
+| `message`, `title` | | Banner text (title as a second line), or the popup's title |
+| `theme`, `icon`, `badge` | | Banner look (`badge: false` = none) |
+| `duration` | popup `0`, banner `8` | Seconds before it closes on its own |
+| `position` | `top` | Banner position: `top`, `center`, `bottom` |
+| `width`, `height` | `100` | Popup size, as `overlay_width` / `overlay_height` |
+| `dismissible` | `true` | `false` = it can only close on its own |
+| `wake` | popup `true`, banner `false` | Kiosk Satellite: wake the screen first |
+| `users` | everyone | Home Assistant user names or ids to show it for |
+
+Home Assistant lets only **admin** users receive custom events, so a non-admin login (often a wall tablet's) never sees them; use the helper way there. Any admin's browser receives every event, so don't put secrets in one. The same event twice within 10 seconds shows once.
+
 #### Phones with a notch, and testing the banner
 
 On phones the banner keeps clear of the notch, status bar and home bar (**Keep clear of the notch and status bar**, `overlay_safe_area`, on by default). If it still sits too close to the edge on your phone, set **Extra space from the screen edge** (`overlay_edge_offset`, px).

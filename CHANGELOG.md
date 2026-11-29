@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.11.29.60
+
+- **Wakes Kiosk Satellite tablets.** Before showing a card popup, the card stops the screensaver and turns the screen on, waits until the screensaver is gone, then opens the popup; while it's open the screensaver stays off. Overlay page → *Wake the screen* (`overlay_wake`: on by default for a card popup, off for banners; `overlay_hold_screensaver`). Other devices ignore it; the README shows how Home Assistant wakes Companion app devices (`command_screen_on`, `command_webview`, iOS `kiosk_hide_screensaver`).
+- **Show an alert from an automation** with the event `easy_alert_show`: a `card` opens a popup, a `message` shows a banner, on every browser with the card loaded and on any view. Optional `title`, `theme`, `icon`, `duration`, `position`, `width` / `height`, `wake`, and `users` to show it only for some Home Assistant users. Admin users only (Home Assistant's rule for custom events); for other users the README shows the helper-entity way with an ordinary alert.
+
 ## v2026.11.29.59
 
 - **A card in a popup instead of the banner.** Overlay page → *Show as* → *Card (popup)* (`overlay_content: card`), then paste any card into *Popup card* (`overlay_card`): cameras, buttons, a grid. When an alert triggers, the card opens in a popup, full screen by default (`overlay_width` / `overlay_height`), with an optional title (`overlay_title`, with `{time}`, `{message}`, `{entity:ID}`).

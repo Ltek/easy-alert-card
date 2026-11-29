@@ -73,6 +73,8 @@ alerts:
 | `overlay_title` | `string` | — | Popup title bar: `{time}`, `{message}`, `{entity:ID}`. None = no title bar |
 | `overlay_width` / `overlay_height` | `number\|string` | `100` | Popup size: a number = vw / vh; or `600px`. 100 × 100 = full screen |
 | `overlay_close_button` / `overlay_tap_outside` | `boolean` | `true` | Popup ✕ button / close by tapping outside |
+| `overlay_wake` | `boolean` | popup `true`, banner `false` | Kiosk Satellite: stop the screensaver and turn the screen on before showing. Other devices ignore it |
+| `overlay_hold_screensaver` | `boolean` | `true` | Kiosk Satellite: keep the screensaver off while a card popup is open |
 | `overlay_edge_offset` | `number` | — | Extra px between the banner and the top (or bottom) edge, 0–300. For phones where the banner still sits under the status bar. Ignored for `center` |
 | `overlay_max_age_critical` / `overlay_max_age_warning` / `overlay_max_age_info` | `number` | `0` / `7200` / `10` | Notification alerts only: the overlay skips a notification older than this many seconds (for example one a device received only after waking up). `0` = no limit. The alert's theme category decides which applies; success, timer and style use the info value. The card itself still lists the notification |
 | `tts_enabled` | `boolean` | `true` | Master toggle — set `false` to silence all TTS globally |
