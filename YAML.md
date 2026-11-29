@@ -68,6 +68,11 @@ alerts:
 | `overlay_duration` | `number` | `8` | Seconds before auto-dismiss (0 = manual close only) |
 | `overlay_scale` | `number` | `1` | Banner zoom factor: `1`, `1.5`, `2`, or `3` |
 | `overlay_safe_area` | `boolean` | `true` | Keep the banner inside the area the device reports as safe (below a phone's notch / status bar, above the home bar). No effect on screens without one. `false` = flush to the screen edge |
+| `overlay_content` | `string` | `banner` | `card` = show `overlay_card` in a popup instead of the banner (on every view, including the card's own). See README, *A card in a popup* |
+| `overlay_card` | `card config` | — | The popup's card, any type. Until set, the banner is shown |
+| `overlay_title` | `string` | — | Popup title bar: `{time}`, `{message}`, `{entity:ID}`. None = no title bar |
+| `overlay_width` / `overlay_height` | `number\|string` | `100` | Popup size: a number = vw / vh; or `600px`. 100 × 100 = full screen |
+| `overlay_close_button` / `overlay_tap_outside` | `boolean` | `true` | Popup ✕ button / close by tapping outside |
 | `overlay_edge_offset` | `number` | — | Extra px between the banner and the top (or bottom) edge, 0–300. For phones where the banner still sits under the status bar. Ignored for `center` |
 | `overlay_max_age_critical` / `overlay_max_age_warning` / `overlay_max_age_info` | `number` | `0` / `7200` / `10` | Notification alerts only: the overlay skips a notification older than this many seconds (for example one a device received only after waking up). `0` = no limit. The alert's theme category decides which applies; success, timer and style use the info value. The card itself still lists the notification |
 | `tts_enabled` | `boolean` | `true` | Master toggle — set `false` to silence all TTS globally |

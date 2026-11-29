@@ -611,6 +611,64 @@ Position options:
 | `center` | Pops in at the center of the screen (scale animation) |
 | `bottom` | Slides in from the bottom of the screen |
 
+#### A card in a popup instead of the banner
+
+Set **Show as → Card (popup)** on the Overlay page (`overlay_content: card`) and paste any card into **Popup card** (`overlay_card`): cameras, buttons, a grid of both. When an alert triggers, the card opens in a popup, full screen by default.
+
+- It opens on every view, **including the card's own** (a banner waits until you leave that view).
+- It stays until it's closed with ✕, a tap outside or Escape, unless you set a duration. Touching it restarts the duration.
+- While it's open, banners from the page underneath wait and show once it closes. Easy Alert Cards inside the popup keep working.
+- The card is built when the popup opens and removed when it closes, so camera streams stop.
+- Snooze and dismiss apply as for the banner. **▶ Test overlay** opens the real popup.
+
+Example: a doorbell / driveway popup with two live cameras, raised by any of four motion sensors unless motion alerts are bypassed:
+
+```yaml
+type: custom:easy-alert-card
+overlay_mode: true
+overlay_content: card
+overlay_title: "{time}"
+overlay_card:
+  type: vertical-stack
+  cards:
+    - type: picture-entity
+      entity: camera.front_door_live
+      camera_view: live
+      show_name: false
+      show_state: false
+    - type: picture-entity
+      entity: camera.driveway
+      camera_view: live
+      show_name: false
+      show_state: false
+rule_sets:
+  - id: front_motion
+    name: Front motion
+    groups:
+      - mode: include
+        match: all
+        rules:
+          - { field: entity_id, op: in, values: [binary_sensor.front_motion, binary_sensor.doorbell_motion, binary_sensor.driveway_motion] }
+          - { field: state, op: eq, value: "on" }
+          - { field: other_entity, entity: input_boolean.bypass_motion, op: eq, value: "off" }
+alerts:
+  - rule_set: front_motion
+    message: Motion at the front
+    theme: motion
+```
+
+| Option | Default | |
+|---|---|---|
+| `overlay_content` | `banner` | `card` shows `overlay_card` in a popup |
+| `overlay_card` | | Any card config. Until it's set, the overlay shows the banner |
+| `overlay_title` | *(none)* | Title bar text. `{time}` = when it opened, `{message}` = the alert's message, `{entity:sensor.x}` = an entity's state. No title = no title bar (the ✕ floats top-right) |
+| `overlay_width` / `overlay_height` | `100` / `100` | A number is a share of the screen (vw / vh); `600px` is a fixed size. 100 × 100 = full screen |
+| `overlay_close_button` / `overlay_tap_outside` | `true` | ✕ button, and closing by tapping outside the card |
+| `overlay_duration` | `0` for a popup | Seconds before it closes on its own; `0` = until closed |
+| `overlay_dismissible` | `true` | `false` = no ✕, no tap outside, no Escape: it closes after `overlay_duration` only |
+
+The popup is card-wide: every alert of that card opens it. For other alerts with a banner, use a second Easy Alert Card.
+
 #### Phones with a notch, and testing the banner
 
 On phones the banner keeps clear of the notch, status bar and home bar (**Keep clear of the notch and status bar**, `overlay_safe_area`, on by default). If it still sits too close to the edge on your phone, set **Extra space from the screen edge** (`overlay_edge_offset`, px).

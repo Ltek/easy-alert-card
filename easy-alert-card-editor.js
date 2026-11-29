@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.27.58
+// Version: v2026.11.29.59
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-view")
 );
@@ -11,7 +11,7 @@ const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.11.27.58";
+const CARD_VERSION = "2026.11.29.59";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2068,6 +2068,20 @@ const ET = {
     overlay_max_age_warning: "Warning: max age (s)",
     overlay_max_age_info: "Info: max age (s)",
     overlay_max_age_none: "no limit",
+    overlay_content: "Show as",
+    overlay_content_banner: "Banner",
+    overlay_content_card: "Card (popup)",
+    overlay_content_banner_help: "A banner at the top, centre or bottom of the screen.",
+    overlay_content_card_help: "Any card you build (cameras, buttons, a grid…) in a popup. It opens on every view, including the card's own, and stays until it is closed unless you set a duration. While it is open, banners from the page underneath wait until it closes.",
+    overlay_card: "Popup card (YAML)",
+    overlay_card_missing: "Add a card (with a type) — until then the overlay shows the banner.",
+    overlay_title: "Title",
+    overlay_title_help: "Shown above the card. {time} = the time it opened, {message} = the alert's message, {entity:sensor.x} = an entity's state. Empty = no title bar.",
+    overlay_width: "Width (vw, or px)",
+    overlay_height: "Height (vh, or px)",
+    overlay_size_help: "100 × 100 = the whole screen. A number is a share of the screen; 600px is a fixed size.",
+    overlay_close_button: "Close button (✕)",
+    overlay_tap_outside: "Tap outside the card to close it",
     overlay_test: "Test overlay",
     overlay_test_help: "Shows the real banner now, with these settings and a sample alert. Try it on your phone to see where the banner lands. ▶ next to an alert below previews that alert.",
     overlay_test_sample: "This is a test of the overlay",
@@ -8084,6 +8098,7 @@ class EasyAlertCardEditor extends LitElement {
           </div>
           <div class="overlay-how-it-works">💡 ${this._t("overlay_how_works")}</div>
           <div class="overlay-controls">
+            ${this._renderOverlayCardSection(cfg)}
             <div class="native-select-wrap">
               <label class="native-select-label">${this._t("overlay_position")}</label>
               <select class="native-select"
@@ -8097,11 +8112,12 @@ class EasyAlertCardEditor extends LitElement {
             <ha-input
               type="number"
               .label="${this._t("overlay_duration")}"
-              .value="${cfg.overlay_duration != null ? String(cfg.overlay_duration) : "8"}"
-              min="0" max="60" placeholder="8"
+              .value="${cfg.overlay_duration != null ? String(cfg.overlay_duration) : (cfg.overlay_content === "card" ? "0" : "8")}"
+              min="0" max="600" placeholder="${cfg.overlay_content === "card" ? "0" : "8"}"
               @change="${(e) => {
                 const v = parseInt(e.target.value);
-                this._fireConfig({ ...this._config, overlay_duration: (isNaN(v) || v < 0) ? 8 : v });
+                const def = this._config.overlay_content === "card" ? 0 : 8;
+                this._fireConfig({ ...this._config, overlay_duration: (isNaN(v) || v < 0 || v === def) ? undefined : v });
               }}"
             ></ha-input>
             <div class="helper-text">${this._t("overlay_duration_help")}</div>
@@ -8196,6 +8212,47 @@ class EasyAlertCardEditor extends LitElement {
           ` : ""}
         </div>
       </div>
+    `;
+  }
+
+  /** Overlay page: Show as banner / card, and the card popup's settings (overlay_content: card). */
+  _renderOverlayCardSection(cfg) {
+    const card = cfg.overlay_content === "card";
+    const set = (k, v) => this._fireConfig({ ...this._config, [k]: v });
+    const check = (k, label, def = true) => html`
+      <div class="eac-ff">
+        <ha-checkbox .checked="${cfg[k] == null ? def : !!cfg[k]}"
+          @change="${(e) => set(k, e.target.checked === def ? undefined : e.target.checked)}"></ha-checkbox>
+        <span class="eac-ff-label">${this._t(label)}</span></div>`;
+    const size = (k, label) => html`
+      <ha-input .label="${this._t(label)}" .value="${cfg[k] != null ? String(cfg[k]) : ""}" placeholder="100"
+        @change="${(e) => { const v = String(e.target.value).trim(); set(k, !v || v === "100" ? undefined : (/^\d+(\.\d+)?$/.test(v) ? Number(v) : v)); }}"></ha-input>`;
+    return html`
+      <div class="native-select-wrap">
+        <label class="native-select-label">${this._t("overlay_content")}</label>
+        <select class="native-select" @change="${(e) => set("overlay_content", e.target.value === "card" ? "card" : undefined)}">
+          <option value="banner" ?selected="${!card}">${this._t("overlay_content_banner")}</option>
+          <option value="card" ?selected="${card}">${this._t("overlay_content_card")}</option>
+        </select>
+      </div>
+      <div class="helper-text">${this._t(card ? "overlay_content_card_help" : "overlay_content_banner_help")}</div>
+      ${card ? html`
+        <div class="eac-ov-card-box">
+          <ha-yaml-editor .hass="${this._hass}" .label="${this._t("overlay_card")}"
+            .defaultValue="${cfg.overlay_card || { type: "vertical-stack", cards: [] }}"
+            @value-changed="${(e) => {
+              if (e.detail?.isValid === false) return;
+              const v = e.detail.value;
+              set("overlay_card", v && typeof v === "object" && !Array.isArray(v) && v.type ? v : undefined);
+            }}"></ha-yaml-editor>
+          ${!cfg.overlay_card ? html`<div class="rs-warning">⚠ ${this._t("overlay_card_missing")}</div>` : ""}
+          <ha-input .label="${this._t("overlay_title")}" .value="${cfg.overlay_title || ""}" placeholder="{time}"
+            @change="${(e) => set("overlay_title", String(e.target.value).trim() || undefined)}"></ha-input>
+          <div class="helper-text">${this._t("overlay_title_help")}</div>
+          <div class="eac-ov-size">${size("overlay_width", "overlay_width")}${size("overlay_height", "overlay_height")}</div>
+          <div class="helper-text">${this._t("overlay_size_help")}</div>
+          ${cfg.overlay_dismissible !== false ? html`${check("overlay_close_button", "overlay_close_button")}${check("overlay_tap_outside", "overlay_tap_outside")}` : ""}
+        </div>` : ""}
     `;
   }
 
@@ -12421,6 +12478,10 @@ class EasyAlertCardEditor extends LitElement {
          frontend in 2026.11, leaving every toggle and checkbox without a label (#246 upstream). */
       .eac-ff { display: flex; align-items: center; gap: 12px; min-height: 40px; }
       .eac-ff-label { font-size: 0.9rem; line-height: 1.3; color: var(--primary-text-color, #212121); cursor: pointer; }
+      .eac-ov-card-box { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 14px; padding: 10px 12px;
+        border: 1px solid var(--divider-color, #e0e0e0); border-radius: 10px; }
+      .eac-ov-size { display: flex; gap: 10px; }
+      .eac-ov-size > * { flex: 1; min-width: 0; }
       .overlay-test-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 4px; }
       .overlay-test-row .helper-text { flex: 1; min-width: 180px; margin: 0; }
       .overlay-preview-wrap {

@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.27.58
+// Version: v2026.11.29.59
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.27.58";
+const CARD_VERSION = "2026.11.29.59";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2590,6 +2590,35 @@ const _ATC_OVERLAY = (() => {
         0%,100% { box-shadow: 0 4px 24px rgba(0,0,0,.45); }
         50%      { box-shadow: 0 4px 28px rgba(0,0,0,.5), 0 0 16px 5px rgba(24,255,255,.3); }
       }
+      /* Card popup (overlay_content: card): any card, full screen by default */
+      #eac-popup-root {
+        position: fixed; inset: 0; z-index: 1000000; margin: 0; padding: 0; border: 0;
+        width: 100vw; height: 100vh; max-width: none; max-height: none; overflow: hidden;
+        background: transparent; color: var(--primary-text-color, #fff);
+        display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+      }
+      #eac-popup-root:not([open]) { display: none; }
+      .eac-pp-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.55); }
+      .eac-pp-panel {
+        position: relative; display: flex; flex-direction: column; box-sizing: border-box;
+        max-width: 100vw; max-height: 100vh; overflow: hidden;
+        background: var(--primary-background-color, #111); border-radius: var(--ha-card-border-radius, 12px);
+        box-shadow: 0 8px 40px rgba(0,0,0,.6); animation: eac-ov-popin .25s cubic-bezier(.22,1,.36,1);
+      }
+      .eac-pp-panel.eac-pp-full { border-radius: 0; }
+      .eac-pp-head {
+        display: flex; align-items: center; gap: 12px; padding: 10px 14px; flex-shrink: 0;
+        font-family: var(--paper-font-body1_-_font-family, sans-serif); font-size: 1.1rem; font-weight: 600;
+        border-bottom: 1px solid var(--divider-color, rgba(255,255,255,.12));
+      }
+      .eac-pp-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .eac-pp-close {
+        margin-left: auto; flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer;
+        font-size: 20px; line-height: 40px; color: inherit; background: var(--secondary-background-color, rgba(255,255,255,.1));
+      }
+      .eac-pp-close.eac-pp-float { position: absolute; top: 8px; right: 8px; z-index: 2; }
+      .eac-pp-body { flex: 1; min-height: 0; overflow: auto; padding: 8px; box-sizing: border-box; }
+      .eac-pp-error { padding: 16px; color: var(--error-color, #db4437); }
     `;
     document.head.appendChild(_style);
   }
@@ -2633,7 +2662,153 @@ const _ATC_OVERLAY = (() => {
     } catch (_) {}
   }
 
+  // ── Card popup (overlay_content: card) ─────────────────────────────────────
+  // A full card (overlay_card, any type) instead of the banner. Built when it opens and removed
+  // when it closes, so camera streams stop. While it is open it supersedes the page: watcher
+  // banners from cards outside it don't paint (they show after it closes); Easy Alert Cards
+  // inside it keep running, and their banners show above it.
+  let _pp = null;          // { root, panel, body, el, sig, cfg, timer, hassPoll, hass, onClose }
+  let _ppRotDone = null;   // { cardId, keys } when the popup came from a rotation: closed = done
+  let _paintingRotation = false;
+  const _ppSize = (v, unit) => {
+    if (v == null || v === "" || v === "full") return `100${unit}`;
+    if (typeof v === "number" || /^\d+(\.\d+)?$/.test(String(v))) return `${Math.min(100, Number(v))}${unit}`;
+    return /^\d+(\.\d+)?(px|vw|vh|%|rem|em)$/.test(String(v)) ? String(v) : `100${unit}`;
+  };
+  function _ppTitle(cfg, msg, hass) {
+    const t = cfg.overlay_title;
+    if (!t) return "";
+    const time = (() => { try { return new Date().toLocaleTimeString(hass?.language || undefined, { hour: "numeric", minute: "2-digit" }); } catch (_) { return new Date().toLocaleTimeString(); } })();
+    return String(t)
+      .replace(/\{time\}/g, time)
+      .replace(/\{(?:message|name)\}/g, String(msg ?? "").replace(/<[^>]*>/g, ""))
+      .replace(/\{entity:([a-z0-9_]+\.[a-z0-9_]+)\}/gi, (_, id) => (hass?.states?.[id] ? _ovFmtState(hass, hass.states[id], null) : ""));
+  }
+  function _ppOpen() { return !!(_pp && _pp.root.isConnected && _pp.root.hasAttribute("open")); }
+  /** True when `el` sits inside the open popup (walking out through shadow roots). */
+  function _insidePopup(el) {
+    if (!_pp || !el) return false;
+    for (let n = el, hops = 0; n && hops < 200; hops++) {
+      if (n === _pp.root) return true;
+      n = n.parentNode || (n.host ?? null);
+    }
+    return false;
+  }
+  async function _ppMount(body, cardCfg, hass) {
+    let el = null;
+    try {
+      if (customElements.get("hui-card")) {
+        el = document.createElement("hui-card");
+        el.preview = false;
+        el.config = cardCfg;
+        if (hass) el.hass = hass;
+        if (typeof el.load === "function") el.load();
+      } else if (typeof window.loadCardHelpers === "function") {
+        const helpers = await window.loadCardHelpers();
+        el = helpers.createCardElement(cardCfg);
+        try { if (hass) el.hass = hass; } catch (_) {}
+      }
+    } catch (_) { el = null; }
+    if (!el) {
+      const d = document.createElement("div");
+      d.className = "eac-pp-error";
+      d.textContent = `Could not create card: ${String(cardCfg?.type || "unknown type")}`;
+      body.replaceChildren(d);
+      return null;
+    }
+    body.replaceChildren(el);
+    return el;
+  }
+  function _ppArmTimer() {
+    if (!_pp) return;
+    clearTimeout(_pp.timer);
+    const d = _pp.cfg.overlay_duration != null ? Number(_pp.cfg.overlay_duration) : 0; // popups stay by default
+    if (d > 0) _pp.timer = setTimeout(() => _ppClose(), d * 1000);
+  }
+  function _ppClose() {
+    if (!_pp) return;
+    const p = _pp;
+    clearTimeout(p.timer); clearInterval(p.hassPoll);
+    try { document.removeEventListener("keydown", p.onKey, true); } catch (_) {}
+    try { if (p.root.matches?.(":popover-open")) p.root.hidePopover(); } catch (_) {}
+    p.root.removeAttribute("open");
+    p.body.replaceChildren(); // removes the card: streams stop
+    _pp = null;
+    if (_ppRotDone) { // a popup from a rotation stays closed until its alerts clear
+      const done = _rotDone.get(_ppRotDone.cardId) || new Set();
+      _ppRotDone.keys.forEach((k) => done.add(k));
+      _rotDone.set(_ppRotDone.cardId, done);
+      _ppRotDone = null;
+    }
+    try { p.root.remove(); } catch (_) {}
+  }
+  function _ppShow(cfg, msg, hass) {
+    _ensureStyle();
+    hass = hass || _getHass();
+    const sig = JSON.stringify(cfg.overlay_card) + "|" + [cfg.overlay_title, cfg.overlay_width, cfg.overlay_height,
+      cfg.overlay_close_button, cfg.overlay_tap_outside, cfg.overlay_dismissible, cfg.overlay_duration].join("|");
+    if (_ppOpen() && _pp.sig === sig) { // the same popup: keep it (and its streams), refresh the title
+      const tEl = _pp.panel.querySelector(".eac-pp-title");
+      if (tEl) tEl.textContent = _ppTitle(cfg, msg, hass);
+      return;
+    }
+    if (_pp) _ppClose(); // a different popup replaces it (newest wins)
+    // From a rotation: its slides count as shown once the popup is closed.
+    const fromRot = _paintingRotation && _rotation ? { cardId: _rotation.cardId, keys: _rotation.items.map((x) => x.dedupeKey) } : null;
+    // Supersede: a page banner on screen closes now, without marking it shown.
+    _stopRotation();
+    try { clearTimeout(_autoTimer); if (_root) _root.style.display = "none"; } catch (_) {}
+    _currentWatcherAlert = null;
+    const dismissible = cfg.overlay_dismissible !== false;
+    const root = document.createElement("div");
+    root.id = "eac-popup-root";
+    const w = _ppSize(cfg.overlay_width, "vw"), h = _ppSize(cfg.overlay_height, "vh");
+    const full = w === "100vw" && h === "100vh";
+    const title = _ppTitle(cfg, msg, hass);
+    root.innerHTML = `<div class="eac-pp-backdrop"></div><div class="eac-pp-panel${full ? " eac-pp-full" : ""}" role="dialog" aria-modal="true">` +
+      (title ? `<div class="eac-pp-head"><span class="eac-pp-title"></span></div>` : "") +
+      `<div class="eac-pp-body"></div></div>`;
+    const panel = root.querySelector(".eac-pp-panel");
+    panel.style.width = w; panel.style.height = h;
+    if (title) panel.querySelector(".eac-pp-title").textContent = title;
+    if (dismissible && cfg.overlay_close_button !== false) {
+      const b = document.createElement("button");
+      b.className = "eac-pp-close" + (title ? "" : " eac-pp-float");
+      b.title = "Close"; b.textContent = "✕";
+      b.addEventListener("click", (e) => { e.stopPropagation(); _ppClose(); });
+      (title ? panel.querySelector(".eac-pp-head") : panel).appendChild(b);
+    }
+    if (dismissible && cfg.overlay_tap_outside !== false) {
+      root.querySelector(".eac-pp-backdrop").addEventListener("click", () => _ppClose());
+    }
+    const body = root.querySelector(".eac-pp-body");
+    document.body.appendChild(root);
+    root.setAttribute("open", "");
+    if (typeof root.showPopover === "function") { try { root.setAttribute("popover", "manual"); root.showPopover(); } catch (_) {} }
+    _pp = { root, panel, body, el: null, sig, cfg, timer: null, hassPoll: null, hass };
+    _ppRotDone = fromRot;
+    // Touching the popup restarts its timer; Escape closes it.
+    for (const ev of ["pointerdown", "keydown", "wheel"]) panel.addEventListener(ev, () => _ppArmTimer(), { passive: true });
+    _pp.onKey = (e) => { if (e.key === "Escape" && dismissible && _ppOpen()) { e.stopPropagation(); _ppClose(); } };
+    document.addEventListener("keydown", _pp.onKey, true);
+    _ppArmTimer();
+    const mine = _pp;
+    _ppMount(body, JSON.parse(JSON.stringify(cfg.overlay_card)), hass).then((el) => { if (_pp === mine) mine.el = el; });
+    // Live states for the card: the page's hass, as soon as it changes.
+    _pp.hassPoll = setInterval(() => {
+      if (_pp !== mine) return;
+      const nh = _getHass();
+      if (nh && nh !== mine.hass) { mine.hass = nh; try { if (mine.el) mine.el.hass = nh; } catch (_) {} }
+    }, 250);
+  }
+
   function _paint(icon, cat, badge, msg, cfg, theme, secondary, cameraUrl, cameraLive, camHass, camState, counterText) {
+    if (cfg?.overlay_content === "card" && cfg.overlay_card && typeof cfg.overlay_card === "object" && !cfg.__eacInside) {
+      _ppShow(cfg, msg, camHass);
+      return;
+    }
+    // Supersede: while a popup is open, only banners from cards inside it (or editor previews) paint.
+    if (_ppOpen() && !cfg?.__eacInside) return;
     _ensureStyle();
     _ensureRoot(cfg.overlay_position);
     _setTopLayer(false);
@@ -2733,6 +2908,7 @@ const _ATC_OVERLAY = (() => {
     }
     _root.style.display = "";
     _root.appendChild(toast);
+    if (_ppOpen()) _setTopLayer(true); // shown after the popup, so it stacks above it
     if (duration > 0) _autoTimer = setTimeout(_hide, duration * 1000);
   }
 
@@ -2765,8 +2941,11 @@ const _ATC_OVERLAY = (() => {
     const it = r.items[r.idx];
     if (!it) return;
     const counter = r.items.length > 1 ? `${r.idx + 1}/${r.items.length}` : "";
-    _paint(it.icon, it.cat, it.badge, it.msg, it.cfg, it.theme, it.secondary,
-           it.cameraUrl, it.cameraLive, it.camHass, it.camState, counter);
+    _paintingRotation = true;
+    try {
+      _paint(it.icon, it.cat, it.badge, it.msg, it.cfg, it.theme, it.secondary,
+             it.cameraUrl, it.cameraLive, it.camHass, it.camState, counter);
+    } finally { _paintingRotation = false; }
   }
 
   function _startRotation(cardId, items, cfg) {
@@ -2775,6 +2954,7 @@ const _ATC_OVERLAY = (() => {
     const interval = Math.max(1, Number(cfg.overlay_rotation_interval) || 5) * 1000;
     _rotation = { cardId, items, idx: 0, cfg, timer: null };
     _paintRotationCurrent();
+    if (!_rotation) return; // the slide opened a card popup, which ends the rotation
     if (items.length > 1) {
       _rotation.timer = setInterval(() => {
         if (!_rotation) return;
@@ -3079,9 +3259,14 @@ const _ATC_OVERLAY = (() => {
     const rawHass = _getHass();
     if (!rawHass) return;
     let notifyHass = null; // rawHass + synthetic notification entities, built on first use
+    const ppOpen = _ppOpen();
     for (const [id, reg] of _regs) {
       try {
         if (!reg.config?.overlay_mode) continue;
+        // Supersede: while a card popup is open, cards outside it wait (nothing is marked shown,
+        // so what is still active shows once it closes). Cards inside it run as usual.
+        if (ppOpen && !_insidePopup(reg.element)) continue;
+        const cardPopup = reg.config.overlay_content === "card" && !!reg.config.overlay_card && !_insidePopup(reg.element);
         // Only cards with a notification rule set see notifications.
         let hass = rawHass;
         if (_atcUsesNotifications(reg.config)) {
@@ -3189,7 +3374,8 @@ const _ATC_OVERLAY = (() => {
         // Card is visible on the current view — watcher must not fire.
         // Also stamp all currently-active alerts into bases so a brief unmount
         // (e.g. config save in editor) doesn't re-fire already-visible alerts.
-        if (el && (el._mounted || el.isConnected)) {
+        // A card popup is the exception: it opens on the card's own view too.
+        if (el && (el._mounted || el.isConnected) && !cardPopup) {
           const cardFN = _filterNotified.get(id) || new Map();
           for (const i of curActive) {
             newBases.add(i);
@@ -3397,6 +3583,8 @@ const _ATC_OVERLAY = (() => {
       try { _lastKey = dedupeKey; _lastAt = Date.now(); } catch (_) {}
     },
     hide: _hide,
+    closePopup: () => _ppClose(),
+    popupOpen: () => _ppOpen(),
     // Editor "Test overlay": paint the real banner now with this config, for one alert or a
     // sample. Skips dedupe and min priority; always closes on its own (8 s if it wouldn't).
     preview(cfg, a, hass, lang, sampleMsg) {
@@ -3412,7 +3600,13 @@ const _ATC_OVERLAY = (() => {
         const secP = (hass && alert.secondary_text) ? _resolveMsgAsync(hass, { ...alert, message: alert.secondary_text }).catch(() => "") : Promise.resolve("");
         return Promise.all([msgP, secP]).then(([m, sec]) => {
           _currentWatcherAlert = null;
-          _paint(icon, cat, badge, (m && String(m).trim()) || alert.name || sampleMsg || "Test", cfg || {}, alert.theme, sec || "");
+          const text = (m && String(m).trim()) || alert.name || sampleMsg || "Test";
+          if (cfg?.overlay_content === "card" && cfg.overlay_card && typeof cfg.overlay_card === "object") {
+            _ppShow(cfg, text, hass); // the real popup; it closes like any popup (✕, outside, Escape)
+            return;
+          }
+          // A banner preview shows even above an open popup
+          _paint(icon, cat, badge, text, { ...(cfg || {}), __eacInside: true }, alert.theme, sec || "");
           _setTopLayer(true);
           const d = cfg?.overlay_duration != null ? Number(cfg.overlay_duration) : 8;
           if (!(d > 0)) { clearTimeout(_autoTimer); _autoTimer = setTimeout(_hide, 8000); }

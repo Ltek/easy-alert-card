@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.11.29.59
+
+- **A card in a popup instead of the banner.** Overlay page → *Show as* → *Card (popup)* (`overlay_content: card`), then paste any card into *Popup card* (`overlay_card`): cameras, buttons, a grid. When an alert triggers, the card opens in a popup, full screen by default (`overlay_width` / `overlay_height`), with an optional title (`overlay_title`, with `{time}`, `{message}`, `{entity:ID}`).
+  - It opens on every view, including the card's own, and stays until it's closed with ✕, a tap outside or Escape (`overlay_close_button`, `overlay_tap_outside`), or after `overlay_duration` seconds; touching it restarts the timer.
+  - While it's open, banners from the page underneath wait and show once it closes; a second popup replaces the first.
+  - The card is built when the popup opens and removed when it closes, so camera streams stop. Snooze and dismiss apply. *▶ Test overlay* opens the real popup.
+
 ## v2026.11.27.58
 
 - **The overlay now follows snooze and dismiss.** A snoozed alert doesn't show a banner until its snooze ends, and a dismissed one until its entity changes, the same as on the card. This covers single alerts, each entity of an alert that matches many, and rotation. Snoozing or dismissing an alert while its banner shows closes the banner. Requested in AlertTicker Card [#254](https://github.com/djdevil/AlertTicker-Card/issues/254).
