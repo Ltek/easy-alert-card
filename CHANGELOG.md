@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.11.30.61
+
+- **Fixed: live cameras were blank in a card popup** (and in a banner's live camera) on current Home Assistant. Its camera player now gets its connection from the page through `<home-assistant>`, and the popup sat outside it. The popup and the banner now open inside `<home-assistant>`, the same place Home Assistant's own dialogs go.
+
 ## v2026.11.29.60
 
 - **Wakes Kiosk Satellite tablets.** Before showing a card popup, the card stops the screensaver and turns the screen on, waits until the screensaver is gone, then opens the popup; while it's open the screensaver stays off. Overlay page → *Wake the screen* (`overlay_wake`: on by default for a card popup, off for banners; `overlay_hold_screensaver`). Other devices ignore it; the README shows how Home Assistant wakes Companion app devices (`command_screen_on`, `command_webview`, iOS `kiosk_hide_screensaver`).

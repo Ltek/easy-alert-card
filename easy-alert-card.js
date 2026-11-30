@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.29.60
+// Version: v2026.11.30.61
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.29.60";
+const CARD_VERSION = "2026.11.30.61";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2478,6 +2478,25 @@ const _ATC_OVERLAY = (() => {
   let _style = null;
   let _autoTimer = null;
 
+  // Where the banner and popup go: inside <home-assistant>'s shadow root, like HA's own dialogs.
+  // HA's camera player (and other parts) get their connection from <home-assistant> through Lit
+  // context, which only answers elements inside it: under document.body a camera stays blank.
+  // A shadow root doesn't see document styles, so it gets its own copy of ours.
+  const _styledHosts = new WeakSet();
+  function _host() {
+    let host = null;
+    try { host = document.querySelector("home-assistant")?.shadowRoot || null; } catch (_) {}
+    if (!host) return document.body;
+    if (_style && !_styledHosts.has(host)) {
+      const c = document.createElement("style");
+      c.id = "eac-overlay-style";
+      c.textContent = _style.textContent;
+      host.appendChild(c);
+      _styledHosts.add(host);
+    }
+    return host;
+  }
+
   function _ensureStyle() {
     if (_style) return;
     _style = document.createElement("style");
@@ -2624,10 +2643,9 @@ const _ATC_OVERLAY = (() => {
   }
 
   function _ensureRoot(pos) {
-    if (!_root) {
-      _root = document.createElement("div");
-      _root.id = "eac-overlay-root";
-      document.body.appendChild(_root);
+    if (!_root || !_root.isConnected) {
+      if (!_root) { _root = document.createElement("div"); _root.id = "eac-overlay-root"; }
+      _host().appendChild(_root);
     }
     _root.className = `eac-ov-${pos === "bottom" ? "bottom" : pos === "center" ? "center" : "top"}`;
   }
@@ -2819,7 +2837,7 @@ const _ATC_OVERLAY = (() => {
       root.querySelector(".eac-pp-backdrop").addEventListener("click", () => _ppClose());
     }
     const body = root.querySelector(".eac-pp-body");
-    document.body.appendChild(root);
+    _host().appendChild(root);
     root.setAttribute("open", "");
     if (typeof root.showPopover === "function") { try { root.setAttribute("popover", "manual"); root.showPopover(); } catch (_) {} }
     _pp = { root, panel, body, el: null, sig, cfg, timer: null, hassPoll: null, hass };
