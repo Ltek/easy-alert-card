@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.11.30.72
+
+- **Snoozes and dismissals are the same on every screen** with [Easy Alert Popups](https://github.com/Ltek/easy-alert-popups) 2026.11.30.5: they go through the integration (any login, so a non-admin wall tablet too; without it they only sync between admin logins), the integration keeps them, and a page that opens gets the current state. With the integration, its state replaces each browser's own.
+
 ## v2026.11.30.71
 
 - **Banners and Popups are separate pages in the editor** (they were both under "Overlay"): **🔔 Banners** (position, duration, size, notch spacing, max age, rotation, ▶ Test banner) and **🪟 Popups** (the popup's cards, title, size and fit, duration, closing, which alerts open it, waking the screen, this device's name, ▶ Test popup). A card shows one or the other; turning one on switches from the other. The word "overlay" is gone from the English interface; the YAML keys (`overlay_…`) are unchanged.
