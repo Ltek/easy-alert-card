@@ -71,7 +71,8 @@ alerts:
 | `overlay_content` | `string` | `banner` | `card` = show `overlay_card` in a popup instead of the banner (on every view, including the card's own). See README, *A card in a popup* |
 | `overlay_card` | `card config` | — | The popup's card, any type. Until set, the banner is shown |
 | `overlay_title` | `string` | — | Popup title bar: `{time}`, `{message}`, `{entity:ID}`. None = no title bar |
-| `overlay_width` / `overlay_height` | `number\|string` | `100` | Popup size: a number = vw / vh; or `600px`. 100 × 100 = full screen |
+| `overlay_width` / `overlay_height` | `number\|string` | `100` / the card's height | Popup size: a number = vw / vh; or `600px`. `overlay_height: 100` = the whole screen height |
+| `overlay_fit` | `boolean` | `true` | Popup narrows until the card fits the screen (no scrolling) |
 | `overlay_close_button` / `overlay_tap_outside` | `boolean` | `true` | Popup ✕ button / close by tapping outside |
 | `overlay_wake` | `boolean` | popup `true`, banner `false` | Kiosk Satellite: stop the screensaver and turn the screen on before showing. Other devices ignore it |
 | `overlay_hold_screensaver` | `boolean` | `true` | Kiosk Satellite: keep the screensaver off while a card popup is open |

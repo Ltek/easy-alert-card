@@ -662,7 +662,8 @@ alerts:
 | `overlay_content` | `banner` | `card` shows `overlay_card` in a popup |
 | `overlay_card` | | Any card config. Until it's set, the overlay shows the banner |
 | `overlay_title` | *(none)* | Title bar text. `{time}` = when it opened, `{message}` = the alert's message, `{entity:sensor.x}` = an entity's state. No title = no title bar (the ✕ floats top-right) |
-| `overlay_width` / `overlay_height` | `100` / `100` | A number is a share of the screen (vw / vh); `600px` is a fixed size. 100 × 100 = full screen |
+| `overlay_width` / `overlay_height` | `100` / *(the card's height)* | A number is a share of the screen (vw / vh); `600px` is a fixed size. `overlay_height: 100` = the whole screen height |
+| `overlay_fit` | `true` | No scrolling: when the card is taller than the screen, the popup gets narrower until it fits, which also leaves room to tap outside it. Works for cameras and pictures; a card that doesn't get shorter when narrower keeps the full width and scrolls |
 | `overlay_close_button` / `overlay_tap_outside` | `true` | ✕ button, and closing by tapping outside the card |
 | `overlay_duration` | `0` for a popup | Seconds before it closes on its own; `0` = until closed |
 | `overlay_dismissible` | `true` | `false` = no ✕, no tap outside, no Escape: it closes after `overlay_duration` only |
@@ -721,7 +722,7 @@ A popup on a dark tablet, or behind its screensaver, isn't seen. How the screen 
 | `theme`, `icon`, `badge` | | Banner look (`badge: false` = none) |
 | `duration` | popup `0`, banner `8` | Seconds before it closes on its own |
 | `position` | `top` | Banner position: `top`, `center`, `bottom` |
-| `width`, `height` | `100` | Popup size, as `overlay_width` / `overlay_height` |
+| `width`, `height` | `100`, the card's height | Popup size, as `overlay_width` / `overlay_height` (it fits to the screen as `overlay_fit`) |
 | `dismissible` | `true` | `false` = it can only close on its own |
 | `wake` | popup `true`, banner `false` | Kiosk Satellite: wake the screen first |
 | `users` | everyone | Home Assistant user names or ids to show it for |

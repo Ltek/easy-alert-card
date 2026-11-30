@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.11.30.62
+
+- **The card popup fits the screen.** It's as tall as its card (no longer always the whole screen), and when the card is taller than the screen the popup gets narrower until the card fits, so two cameras show without scrolling and there's room around them to tap outside. Cards that don't get shorter when narrower (a long list) keep the full width and scroll. New option `overlay_fit` (on by default; Overlay page → *Fit the card to the screen*); `overlay_height: 100` gives the old full-height popup.
+
 ## v2026.11.30.61
 
 - **Fixed: live cameras were blank in a card popup** (and in a banner's live camera) on current Home Assistant. Its camera player now gets its connection from the page through `<home-assistant>`, and the popup sat outside it. The popup and the banner now open inside `<home-assistant>`, the same place Home Assistant's own dialogs go.

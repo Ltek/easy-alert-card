@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.61
+// Version: v2026.11.30.62
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-view")
 );
@@ -11,7 +11,7 @@ const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.11.30.61";
+const CARD_VERSION = "2026.11.30.62";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2079,7 +2079,9 @@ const ET = {
     overlay_title_help: "Shown above the card. {time} = the time it opened, {message} = the alert's message, {entity:sensor.x} = an entity's state. Empty = no title bar.",
     overlay_width: "Width (vw, or px)",
     overlay_height: "Height (vh, or px)",
-    overlay_size_help: "100 × 100 = the whole screen. A number is a share of the screen; 600px is a fixed size.",
+    overlay_size_help: "A number is a share of the screen (100 = all of it); 600px is a fixed size. Height empty = as tall as the card, up to the whole screen.",
+    overlay_fit: "Fit the card to the screen (no scrolling)",
+    overlay_fit_help: "When the card is taller than the screen, the popup gets narrower until it fits, which also leaves room to tap outside it. Works for cameras and pictures; other cards keep the full width and scroll.",
     overlay_close_button: "Close button (✕)",
     overlay_tap_outside: "Tap outside the card to close it",
     overlay_wake_title: "Wake the screen",
@@ -8228,9 +8230,10 @@ class EasyAlertCardEditor extends LitElement {
         <ha-checkbox .checked="${cfg[k] == null ? def : !!cfg[k]}"
           @change="${(e) => set(k, e.target.checked === def ? undefined : e.target.checked)}"></ha-checkbox>
         <span class="eac-ff-label">${this._t(label)}</span></div>`;
-    const size = (k, label) => html`
-      <ha-input .label="${this._t(label)}" .value="${cfg[k] != null ? String(cfg[k]) : ""}" placeholder="100"
-        @change="${(e) => { const v = String(e.target.value).trim(); set(k, !v || v === "100" ? undefined : (/^\d+(\.\d+)?$/.test(v) ? Number(v) : v)); }}"></ha-input>`;
+    // Width: empty = 100. Height: empty = as tall as the card (100 is the whole screen).
+    const size = (k, label, def = "100") => html`
+      <ha-input .label="${this._t(label)}" .value="${cfg[k] != null ? String(cfg[k]) : ""}" placeholder="${def}"
+        @change="${(e) => { const v = String(e.target.value).trim(); set(k, !v || v === def ? undefined : (/^\d+(\.\d+)?$/.test(v) ? Number(v) : v)); }}"></ha-input>`;
     return html`
       <div class="native-select-wrap">
         <label class="native-select-label">${this._t("overlay_content")}</label>
@@ -8253,8 +8256,10 @@ class EasyAlertCardEditor extends LitElement {
           <ha-input .label="${this._t("overlay_title")}" .value="${cfg.overlay_title || ""}" placeholder="{time}"
             @change="${(e) => set("overlay_title", String(e.target.value).trim() || undefined)}"></ha-input>
           <div class="helper-text">${this._t("overlay_title_help")}</div>
-          <div class="eac-ov-size">${size("overlay_width", "overlay_width")}${size("overlay_height", "overlay_height")}</div>
+          <div class="eac-ov-size">${size("overlay_width", "overlay_width")}${size("overlay_height", "overlay_height", "auto")}</div>
           <div class="helper-text">${this._t("overlay_size_help")}</div>
+          ${check("overlay_fit", "overlay_fit")}
+          <div class="helper-text">${this._t("overlay_fit_help")}</div>
           ${cfg.overlay_dismissible !== false ? html`${check("overlay_close_button", "overlay_close_button")}${check("overlay_tap_outside", "overlay_tap_outside")}` : ""}
         </div>` : ""}
       <div class="rs-section-title" style="margin-top:10px">${this._t("overlay_wake_title")}</div>

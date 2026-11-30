@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.61
+// Version: v2026.11.30.62
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.30.61";
+const CARD_VERSION = "2026.11.30.62";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2637,6 +2637,7 @@ const _ATC_OVERLAY = (() => {
       }
       .eac-pp-close.eac-pp-float { position: absolute; top: 8px; right: 8px; z-index: 2; }
       .eac-pp-body { flex: 1; min-height: 0; overflow: auto; padding: 8px; box-sizing: border-box; }
+      .eac-pp-body > * { display: block; }
       .eac-pp-error { padding: 16px; color: var(--error-color, #db4437); }
     `;
     document.head.appendChild(_style);
@@ -2773,6 +2774,58 @@ const _ATC_OVERLAY = (() => {
     body.replaceChildren(el);
     return el;
   }
+  // overlay_fit (default on): no scrolling. Cameras and pictures grow with their width, so when
+  // the card is taller than the space, the popup gets narrower until the card fits. That also
+  // leaves room around it to tap outside. Cards that don't get shorter when narrower (a list)
+  // keep the full width and scroll.
+  /** Panel width (px) that fits the card, or null for the full requested width. The card's
+   *  height is taken to follow its width (height / width stays the same), so the answer is the
+   *  same at any width: measuring again after a change doesn't move it. */
+  function _ppFitWidth({ availH, contentH, innerW, chromeW, fullW, minW = 240 }) {
+    if (!(availH > 0 && contentH > 0 && innerW > 0 && fullW > 0)) return null;
+    const px = Math.max(minW, Math.floor(innerW * (availH / contentH) + chromeW));
+    return px >= fullW ? null : px;
+  }
+  function _ppFit(p) {
+    if (_pp !== p || !p.el || p.fitOff) return;
+    const panel = p.panel, body = p.body;
+    const head = panel.querySelector(".eac-pp-head");
+    const cs = getComputedStyle(body);
+    const padV = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const padH = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const panelH = panel.style.height ? panel.clientHeight : window.innerHeight;
+    const availH = panelH - (head ? head.offsetHeight : 0) - padV;
+    const contentH = p.el.offsetHeight; // offset sizes: not scaled by the opening animation
+    const innerW = body.clientWidth - padH;
+    if (!(contentH > 0 && innerW > 0)) return;
+    // A card that didn't get shorter when the popup got narrower doesn't scale (a list; at most
+    // a little taller from wrapping): full width, and it scrolls. A picture that loaded at a
+    // different shape changes the height by more than that, and keeps fitting.
+    if (p.fitPrev && innerW < p.fitPrev.w * 0.95 && contentH > p.fitPrev.h * 0.98 && contentH < p.fitPrev.h * 1.15) {
+      p.fitOff = true; panel.style.width = p.fitW0; return;
+    }
+    const chromeW = panel.offsetWidth - innerW;
+    const px = _ppFitWidth({ availH, contentH, innerW, chromeW, fullW: p.fitFullW });
+    const cur = panel.offsetWidth;
+    const want = px == null ? p.fitFullW : px;
+    if (Math.abs(want - cur) < 3) return;
+    p.fitPrev = { w: innerW, h: contentH };
+    panel.style.width = px == null ? p.fitW0 : `${px}px`;
+  }
+  function _ppFitStart(p) {
+    p.fitW0 = p.panel.style.width;
+    p.fitFullW = p.panel.offsetWidth;
+    let queued = false;
+    const run = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; try { _ppFit(p); } catch (_) {} }); };
+    try { p.fitRo = new ResizeObserver(run); p.fitRo.observe(p.el); } catch (_) {}
+    p.fitOnResize = () => {
+      p.fitOff = false; p.fitPrev = null;
+      try { p.panel.style.width = p.fitW0; p.fitFullW = p.panel.offsetWidth; } catch (_) {}
+      run();
+    };
+    window.addEventListener("resize", p.fitOnResize);
+    run();
+  }
   function _ppArmTimer() {
     if (!_pp) return;
     clearTimeout(_pp.timer);
@@ -2783,6 +2836,7 @@ const _ATC_OVERLAY = (() => {
     if (!_pp) return;
     const p = _pp;
     clearTimeout(p.timer); clearInterval(p.hassPoll);
+    try { p.fitRo?.disconnect(); window.removeEventListener("resize", p.fitOnResize); } catch (_) {}
     try { document.removeEventListener("keydown", p.onKey, true); } catch (_) {}
     try { if (p.root.matches?.(":popover-open")) p.root.hidePopover(); } catch (_) {}
     p.root.removeAttribute("open");
@@ -2801,7 +2855,7 @@ const _ATC_OVERLAY = (() => {
     _ensureStyle();
     hass = hass || _getHass();
     const sig = JSON.stringify(cfg.overlay_card) + "|" + [cfg.overlay_title, cfg.overlay_width, cfg.overlay_height,
-      cfg.overlay_close_button, cfg.overlay_tap_outside, cfg.overlay_dismissible, cfg.overlay_duration, cfg.overlay_hold_screensaver].join("|");
+      cfg.overlay_close_button, cfg.overlay_tap_outside, cfg.overlay_dismissible, cfg.overlay_duration, cfg.overlay_hold_screensaver, cfg.overlay_fit].join("|");
     if (_ppOpen() && _pp.sig === sig) { // the same popup: keep it (and its streams), refresh the title
       const tEl = _pp.panel.querySelector(".eac-pp-title");
       if (tEl) tEl.textContent = _ppTitle(cfg, msg, hass);
@@ -2817,14 +2871,15 @@ const _ATC_OVERLAY = (() => {
     const dismissible = cfg.overlay_dismissible !== false;
     const root = document.createElement("div");
     root.id = "eac-popup-root";
-    const w = _ppSize(cfg.overlay_width, "vw"), h = _ppSize(cfg.overlay_height, "vh");
+    const w = _ppSize(cfg.overlay_width, "vw");
+    const h = cfg.overlay_height == null || cfg.overlay_height === "" ? "" : _ppSize(cfg.overlay_height, "vh"); // "" = as tall as the card
     const full = w === "100vw" && h === "100vh";
     const title = _ppTitle(cfg, msg, hass);
     root.innerHTML = `<div class="eac-pp-backdrop"></div><div class="eac-pp-panel${full ? " eac-pp-full" : ""}" role="dialog" aria-modal="true">` +
       (title ? `<div class="eac-pp-head"><span class="eac-pp-title"></span></div>` : "") +
       `<div class="eac-pp-body"></div></div>`;
     const panel = root.querySelector(".eac-pp-panel");
-    panel.style.width = w; panel.style.height = h;
+    panel.style.width = w; panel.style.maxWidth = w; if (h) panel.style.height = h;
     if (title) panel.querySelector(".eac-pp-title").textContent = title;
     if (dismissible && cfg.overlay_close_button !== false) {
       const b = document.createElement("button");
@@ -2849,7 +2904,11 @@ const _ATC_OVERLAY = (() => {
     document.addEventListener("keydown", _pp.onKey, true);
     _ppArmTimer();
     const mine = _pp;
-    _ppMount(body, JSON.parse(JSON.stringify(cfg.overlay_card)), hass).then((el) => { if (_pp === mine) mine.el = el; });
+    _ppMount(body, JSON.parse(JSON.stringify(cfg.overlay_card)), hass).then((el) => {
+      if (_pp !== mine) return;
+      mine.el = el;
+      if (el && cfg.overlay_fit !== false) _ppFitStart(mine);
+    });
     // Live states for the card: the page's hass, as soon as it changes.
     _pp.hassPoll = setInterval(() => {
       if (_pp !== mine) return;
@@ -3703,6 +3762,7 @@ const _ATC_OVERLAY = (() => {
       try { _lastKey = dedupeKey; _lastAt = Date.now(); } catch (_) {}
     },
     hide: _hide,
+    _fitWidth: _ppFitWidth,
     closePopup: () => _ppClose(),
     popupOpen: () => _ppOpen(),
     // Editor "Test overlay": paint the real banner now with this config, for one alert or a
