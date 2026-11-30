@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.11.30.67
+
+- **Fixed: on a slow tablet the popup took the full width and scrolled.** It was measured before its camera cards were drawn (they load on first use there), so it looked short and kept the full width. It now waits until every card in it is drawn (at most 3 s), then sizes itself while hidden and shows once. If its cards still change size later, it sizes again.
+- **Fixed: a popup could end up a few pixels too tall and scroll** when part of it doesn't scale with width (a row of buttons). It now narrows until it really fits.
+
 ## v2026.11.30.66
 
 - **Works with the new [Easy Alert Popups](https://github.com/Ltek/easy-alert-popups) integration.** When it's installed, each page subscribes to the integration's own channel, for any login (Home Assistant's events only reach admins, so a non-admin wall tablet never got pushed popups). Popups and closes then come from `easy_alert_popups.show` / `.close`, and the `easy_alert_show` / `easy_alert_close` events are ignored so nothing shows twice. Without the integration the events work as before.
