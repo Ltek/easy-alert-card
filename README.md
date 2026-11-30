@@ -729,6 +729,8 @@ A popup on a dark tablet, or behind its screensaver, isn't seen. How the screen 
 | `wake` | popup `true`, banner `false` | Kiosk Satellite: wake the screen first |
 | `users` | everyone | Home Assistant user names or ids to show it for |
 
+Give each camera picture its `aspect_ratio` (for example `"1:1"` for a square doorbell, `"16:9"` for most cameras) and the popup opens at exactly the picture's size, on every device, from the first time. Without it the card learns the camera's shape the first time it plays.
+
 Home Assistant lets only **admin** users receive custom events, so a non-admin login (often a wall tablet's) never sees them; use the helper way there. Any admin's browser receives every event, so don't put secrets in one. The same event twice within 10 seconds shows once.
 
 **Which browsers are ready:** fire `easy_alert_report` with `todo: todo.your_list`, and every open browser (admin logins) adds one line to that to-do list: the device (Companion app, Kiosk Satellite, or browser), the user, the card version, which overlay cards it has saved, and the page it is on.

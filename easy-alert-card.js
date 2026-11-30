@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.63
+// Version: v2026.11.30.64
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.30.63";
+const CARD_VERSION = "2026.11.30.64";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2724,6 +2724,7 @@ const _ATC_OVERLAY = (() => {
   // banners from cards outside it don't paint (they show after it closes); Easy Alert Cards
   // inside it keep running, and their banners show above it.
   let _pp = null;          // { root, panel, body, el, sig, cfg, timer, hassPoll, hass, onClose }
+  let _ppPendingPush = null; // the newest pushed banner that came while a popup was open
   let _ppRotDone = null;   // { cardId, keys } when the popup came from a rotation: closed = done
   let _paintingRotation = false;
   const _ppSize = (v, unit) => {
@@ -2839,6 +2840,7 @@ const _ATC_OVERLAY = (() => {
   }
   /** After the streams start: remember each camera's real shape for next time (no resizing now). */
   function _ppLearnShapes(p) {
+    let left = 0;
     const seen = [];
     const walk = (n, d = 0) => {
       if (!n || d > 40) return;
@@ -2855,9 +2857,11 @@ const _ATC_OVERLAY = (() => {
           if (v?.videoWidth) sz = { width: v.videoWidth, height: v.videoHeight };
           else if (im?.naturalWidth) sz = { width: im.naturalWidth, height: im.naturalHeight };
         }
-        if (sz) _camRatioLearn(eid, sz.width, sz.height);
-      } catch (_) {}
+        if (sz?.width > 0) _camRatioLearn(eid, sz.width, sz.height);
+        else left++;
+      } catch (_) { left++; }
     }
+    return left; // cameras whose picture hasn't started yet
   }
   /** Panel width (px) that fits the card, or null for the full requested width. The card's
    *  height is taken to follow its width (height / width stays the same). */
@@ -2926,7 +2930,7 @@ const _ATC_OVERLAY = (() => {
     if (!_pp) return;
     const p = _pp;
     clearTimeout(p.timer); clearInterval(p.hassPoll);
-    try { clearTimeout(p.learnT1); clearTimeout(p.learnT2); window.removeEventListener("resize", p.fitOnResize); } catch (_) {}
+    try { _ppLearnShapes(p); clearInterval(p.learnT1); window.removeEventListener("resize", p.fitOnResize); } catch (_) {}
     try { document.removeEventListener("keydown", p.onKey, true); } catch (_) {}
     try { if (p.root.matches?.(":popover-open")) p.root.hidePopover(); } catch (_) {}
     p.root.removeAttribute("open");
@@ -2940,6 +2944,10 @@ const _ATC_OVERLAY = (() => {
       _ppRotDone = null;
     }
     try { p.root.remove(); } catch (_) {}
+    if (_ppPendingPush) { // a pushed banner waited behind the popup: show it now
+      const a = _ppPendingPush; _ppPendingPush = null;
+      setTimeout(() => { try { if (!_ppOpen()) _paint(...a); } catch (_) {} }, 300);
+    }
   }
   function _ppShow(cfg, msg, hass) {
     _ensureStyle();
@@ -3000,8 +3008,11 @@ const _ATC_OVERLAY = (() => {
       if (_pp !== mine) return;
       mine.el = el;
       _ppFitAndShow(mine, fit);
-      mine.learnT1 = setTimeout(() => _ppLearnShapes(mine), 4000);
-      mine.learnT2 = setTimeout(() => _ppLearnShapes(mine), 12000);
+      // Learn each camera's real shape as soon as its picture starts (every 1.5 s, for 30 s)
+      let n = 0;
+      mine.learnT1 = setInterval(() => {
+        if (_pp !== mine || ++n > 20 || (_ppLearnShapes(mine) === 0 && n > 1)) clearInterval(mine.learnT1);
+      }, 1500);
     };
     const mount = (cardCfg) => (_pp === mine ? _ppMount(body, cardCfg, mine.hass || hass).then(mounted) : null);
     let prepped;
@@ -3034,7 +3045,12 @@ const _ATC_OVERLAY = (() => {
       return;
     }
     // Supersede: while a popup is open, only banners from cards inside it (or editor previews) paint.
-    if (_ppOpen() && !cfg?.__eacInside) return;
+    // A card's own banners show again after it closes (the watcher checks again); a pushed one is
+    // sent once, so the newest waits here and shows when the popup closes.
+    if (_ppOpen() && !cfg?.__eacInside) {
+      if (cfg?.__eacPush) _ppPendingPush = [icon, cat, badge, msg, cfg, theme, secondary, cameraUrl, cameraLive, camHass, camState, counterText];
+      return;
+    }
     _ensureStyle();
     _ensureRoot(cfg.overlay_position);
     _setTopLayer(false);
@@ -3291,6 +3307,7 @@ const _ATC_OVERLAY = (() => {
     if (users.length && !users.some((u) => u === hass?.user?.name || u === hass?.user?.id)) return;
     if (_isDupe("push:" + JSON.stringify(d))) return;    // a retrying automation doesn't stack popups
     const base = {
+      __eacPush: true,
       ...(d.duration != null ? { overlay_duration: Number(d.duration) } : {}),
       ...(d.position ? { overlay_position: String(d.position) } : {}),
       ...(d.dismissible === false ? { overlay_dismissible: false } : {}),

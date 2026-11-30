@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.11.30.64
+
+- **A pushed banner that arrives while a popup is open now shows when the popup closes** (it used to be dropped; a card's own banners already came back).
+- **Learns a camera's shape sooner:** checked every 1.5 s while the popup is open (and once more as it closes), instead of at 4 s and 12 s only, so a short look is enough for the next popup to open at the right size.
+- README: give camera pictures in a pushed card an `aspect_ratio` for an exact size from the first popup.
+
 ## v2026.11.30.63
 
 - **The card popup opens once, at its final size.** Each camera picture (`picture-entity`, `picture-glance`) gets its camera's shape before the card is built: the shape learned from that camera before, else its snapshot's (first time only, up to 0.7 s), else 16:9. The popup is sized while hidden and then shown, so it no longer resizes on screen, and a single camera's popup is as wide as its picture. Set `aspect_ratio` on a picture to choose its shape.
