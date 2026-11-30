@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.11.30.66
+
+- **Works with the new [Easy Alert Popups](https://github.com/Ltek/easy-alert-popups) integration.** When it's installed, each page subscribes to the integration's own channel, for any login (Home Assistant's events only reach admins, so a non-admin wall tablet never got pushed popups). Popups and closes then come from `easy_alert_popups.show` / `.close`, and the `easy_alert_show` / `easy_alert_close` events are ignored so nothing shows twice. Without the integration the events work as before.
+- **This device's name** (Overlay page): the name the integration's `devices:` target uses for this browser. Saved in this browser only.
+- `easy_alert_report` lines now say whether Easy Alert Popups is on, and use this device's name.
+
 ## v2026.11.30.65
 
 - **A popup designed on a dashboard view.** Push `view: dashboard/view` (for example `eac-popups/doorbell`) with `easy_alert_show`, and each browser reads that view from Home Assistant when the event comes and shows its cards in the popup. Build the popup in the normal dashboard editor; an edit shows the next time it opens, on every device, with nothing to set up on them. Masonry, panel and sections views (headings left out); the view's title is the popup's title unless the event gives one. If the view can't be read, the popup says why.

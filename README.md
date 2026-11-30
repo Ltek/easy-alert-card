@@ -700,6 +700,8 @@ A popup on a dark tablet, or behind its screensaver, isn't seen. How the screen 
 
 #### Showing an alert from an automation
 
+**Best: the [Easy Alert Popups](https://github.com/Ltek/easy-alert-popups) integration.** Its action `easy_alert_popups.show` reaches every open screen for any login (admin or not, so wall tablets too), on any page, and can target users or single devices (name each device under Overlay → **This device's name**). It loads this card's code on every page, so you don't need the card on a dashboard. The events below still work without it.
+
 **Which way to use:** an alert on the card only works in a browser that has loaded that card at least once (the browser saves its alerts then, and watches for them from any view after that). A browser that never opened the card's view, or a phone app that shows a different dashboard, shows nothing. An event needs no setup: every browser with Easy Alert Card loaded at all shows it, like a Browser Mod popup.
 
 **With an ordinary alert** (works for every user): let the automation change a helper, and give the card an alert on it. For example, an `input_button.front_popup` that the automation presses, and an alert with `entity: input_button.front_popup` and **Trigger on ANY state change** (`on_change: true`). All the alert's settings apply: popup or banner, snooze, wake.

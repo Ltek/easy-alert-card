@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.65
+// Version: v2026.11.30.66
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-view")
 );
@@ -11,7 +11,7 @@ const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.11.30.65";
+const CARD_VERSION = "2026.11.30.66";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2088,6 +2088,11 @@ const ET = {
     overlay_wake: "Stop the screensaver and turn the screen on first",
     overlay_hold_screensaver: "Keep the screensaver off while the popup is open",
     overlay_wake_help: "Kiosk Satellite tablets only; other devices ignore this. On the Companion app, Home Assistant has to wake the device (README, \"Waking the screen\").",
+    overlay_device_title: "This device",
+    overlay_device_name: "This device's name",
+    overlay_device_help: "For Easy Alert Popups: an automation can send a popup to this device only, with devices: [this name]. Set on each device (phone, tablet, PC); saved in this browser only.",
+    overlay_device_on: "Easy Alert Popups is installed: popups reach this device for any login.",
+    overlay_device_off: "Easy Alert Popups isn't installed or set up, so this name isn't used yet.",
     overlay_test: "Test overlay",
     overlay_test_help: "Shows the real banner now, with these settings and a sample alert. Try it on your phone to see where the banner lands. ▶ next to an alert below previews that alert.",
     overlay_test_sample: "This is a test of the overlay",
@@ -8266,6 +8271,12 @@ class EasyAlertCardEditor extends LitElement {
       ${check("overlay_wake", "overlay_wake", card)}
       ${card ? check("overlay_hold_screensaver", "overlay_hold_screensaver") : ""}
       <div class="helper-text">${this._t("overlay_wake_help")}</div>
+      <div class="rs-section-title" style="margin-top:10px">${this._t("overlay_device_title")}</div>
+      <ha-input .label="${this._t("overlay_device_name")}"
+        .value="${globalThis.__easyAlertShared?.deviceName?.() || ""}"
+        placeholder="${globalThis.__easyAlertShared?.defaultDeviceName?.() || ""}"
+        @change="${(e) => { globalThis.__easyAlertShared?.setDeviceName?.(e.target.value); this.requestUpdate(); }}"></ha-input>
+      <div class="helper-text">${this._t("overlay_device_help")} ${this._t(globalThis.__easyAlertShared?.popupsIntegrationOn?.() ? "overlay_device_on" : "overlay_device_off")}</div>
     `;
   }
 

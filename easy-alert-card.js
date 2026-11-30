@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.65
+// Version: v2026.11.30.66
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.30.65";
+const CARD_VERSION = "2026.11.30.66";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2325,6 +2325,10 @@ globalThis.__easyAlertShared = Object.freeze({
   migrateConfig: _atcMigrateConfig,
   importAlertTickerState: _eacImportAlertTickerState,
   previewOverlay: (cfg, alert, hass, lang, sampleMsg) => _ATC_OVERLAY.preview(cfg, alert, hass, lang, sampleMsg),
+  deviceName: () => _ATC_OVERLAY.deviceName(),
+  defaultDeviceName: () => _ATC_OVERLAY.defaultDeviceName(),
+  setDeviceName: (n) => _ATC_OVERLAY.setDeviceName(n),
+  popupsIntegrationOn: () => _ATC_OVERLAY.integrationOn(),
   restoreOverlayRegs: () => _eacRestoreOverlayRegs(),
   nativeFlashThemes: _ATC_NATIVE_FLASH,
   themeAlertKeys: _ATC_THEME_ALERT_KEYS,
@@ -3265,7 +3269,40 @@ const _ATC_OVERLAY = (() => {
   // and an ordinary alert instead). No secrets in the event: every admin browser receives it.
   const PUSH_EVENT = "easy_alert_show";
   let _pushConn = null, _pushUnsub = null;
+  // ── Easy Alert Popups (the integration): its own channel, for any login ──────
+  // Each page subscribes once per connection, saying which device it is. While the integration answers, it's the
+  // one way popups arrive (the events below are then ignored, so nothing shows twice).
+  let _eapConn = null, _eapOn = false;
+  const _EAP_ID_KEY = "eac-device-id", _EAP_NAME_KEY = "eac-device-name";
+  function _deviceId() {
+    try {
+      let id = localStorage.getItem(_EAP_ID_KEY);
+      if (!id) {
+        id = (crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`).slice(0, 36);
+        localStorage.setItem(_EAP_ID_KEY, id);
+      }
+      return id;
+    } catch (_) { return ""; }
+  }
+  function _deviceLabel() {
+    try { return (localStorage.getItem(_EAP_NAME_KEY) || "").trim().slice(0, 64) || _deviceName(); } catch (_) { return _deviceName(); }
+  }
+  function _eapEnsure(hass, force = false) {
+    const conn = hass?.connection;
+    if (!conn || (conn === _eapConn && !force) || typeof conn.subscribeMessage !== "function") return;
+    _eapConn = conn;
+    conn.subscribeMessage((m) => {
+      try {
+        if (m?.type === "hello") { _eapOn = !!m.enabled; return; }
+        if (m?.type === "show") { _eapOn = true; _onPush({ data: m }, true); return; }
+        if (m?.type === "close") { _eapOn = true; if (_ppOpen()) _ppClose(); }
+      } catch (_) {}
+    }, { type: "easy_alert_popups/subscribe", device_id: _deviceId(), device_name: _deviceLabel() }, { resubscribe: true })
+      .catch(() => { _eapOn = false; }); // no integration: "Unknown command"
+  }
+
   function _pushEnsure(hass) {
+    _eapEnsure(hass);
     const conn = hass?.connection;
     if (!conn || conn === _pushConn || hass.user?.is_admin !== true || typeof conn.subscribeEvents !== "function") return;
     if (_pushUnsub) { try { _pushUnsub.then?.((u) => u?.()); } catch (_) {} }
@@ -3276,6 +3313,7 @@ const _ATC_OVERLAY = (() => {
       try {
         const u = [].concat(ev?.data?.users ?? []).map(String).filter(Boolean), h = _getHass();
         if (u.length && !u.some((x) => x === h?.user?.name || x === h?.user?.id)) return;
+        if (_eapOn) return; // the integration sends it
         if (_ppOpen()) _ppClose();
       } catch (_) {}
     }, "easy_alert_close").catch(() => null);
@@ -3302,17 +3340,21 @@ const _ATC_OVERLAY = (() => {
       const where = reg.restored ? "saved" : reg.element?.isConnected ? "on screen" : "loaded";
       cards.push(`${pop ? "popup" : "banner"} [${(reg.alerts || []).map((a) => a.entity || a.rule_set || "?").join(",")}] ${where}`);
     }
-    const line = `📱 ${_deviceName()}, ${hass.user?.name || "?"}${hass.user?.is_admin ? " (admin)" : ""}: v${CARD_VERSION}, ` +
+    const line = `📱 ${_deviceLabel()}, ${hass.user?.name || "?"}${hass.user?.is_admin ? " (admin)" : ""}: v${CARD_VERSION}, ` +
       `${cards.length} overlay card(s)${cards.length ? ": " + cards.join("; ") : ""}; watcher ${_watchInterval ? "running" : "off"}` +
-      `${_ppOpen() ? ", popup open" : ""}, page ${window.location?.pathname || "?"}`;
+      `${_ppOpen() ? ", popup open" : ""}, Easy Alert Popups ${_eapOn ? "on" : "off"}, page ${window.location?.pathname || "?"}`;
     hass.callService("todo", "add_item", { entity_id: todo, item: line.slice(0, 250) }).catch(() => {});
   }
-  function _onPush(ev) {
+  function _onPush(ev, fromIntegration = false) {
     const d = ev?.data || {};
     const hass = _getHass();
-    const users = [].concat(d.users ?? []).map(String).filter(Boolean);
-    if (users.length && !users.some((u) => u === hass?.user?.name || u === hass?.user?.id)) return;
-    if (_isDupe("push:" + JSON.stringify(d))) return;    // a retrying automation doesn't stack popups
+    if (!fromIntegration) {
+      if (_eapOn) return; // the integration sends these now; an event would show it twice
+      const users = [].concat(d.users ?? []).map(String).filter(Boolean);
+      if (users.length && !users.some((u) => u === hass?.user?.name || u === hass?.user?.id)) return;
+    }
+    const { type: _t, ...dd } = d;
+    if (_isDupe("push:" + JSON.stringify(dd))) return;    // a retrying automation doesn't stack popups
     const base = {
       __eacPush: true,
       ...(d.duration != null ? { overlay_duration: Number(d.duration) } : {}),
@@ -3957,6 +3999,17 @@ const _ATC_OVERLAY = (() => {
     _prepCard: (card, hass) => Promise.resolve(_ppPrepCard(card, hass)),
     _report: (ev) => _onReport(ev),
     _viewCard: (hass, ref) => _viewCard(hass, ref),
+    // This device's name for Easy Alert Popups' devices: target (editor, Overlay page)
+    deviceName: () => { try { return localStorage.getItem(_EAP_NAME_KEY) || ""; } catch (_) { return ""; } },
+    defaultDeviceName: () => _deviceName(),
+    setDeviceName: (name) => {
+      try {
+        const v = String(name || "").trim().slice(0, 64);
+        if (v) localStorage.setItem(_EAP_NAME_KEY, v); else localStorage.removeItem(_EAP_NAME_KEY);
+        _eapEnsure(_getHass(), true); // tell the integration the new name
+      } catch (_) {}
+    },
+    integrationOn: () => _eapOn,
     closePopup: () => _ppClose(),
     popupOpen: () => _ppOpen(),
     // Editor "Test overlay": paint the real banner now with this config, for one alert or a
