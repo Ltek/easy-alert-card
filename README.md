@@ -80,6 +80,7 @@ What Easy Alert Card adds to AlertTicker Card 1.3.17, briefly — full details i
 - 📚 **Alert Presets** — ready-made alerts by domain or device class (batteries, doors, leaks, all notifications…), with match counts, a 🔍 preview, and editable associations on any theme.
 - ⚙️ **Reorganized editor** — full-width page tiles (Alerts, Rule Sets, Themes, Global Defaults, History, Overlay, All Clear), collapsible sections, checkboxes instead of toggles, drag to reorder, duplicate / enable / disable alerts, and a 💾 **Save** that keeps the editor open.
 - ↕ **Order replaces priority** — the list order decides which alert shows first; **Show in overlay** is per alert.
+- 🚦 **Priority** (`critical`, `warning`, `info`, `low`) is separate from the theme: the theme sets the look, the priority the badge, the sound, how long a notification stays eligible for the overlay, and which popup gives way. Empty = the theme's category, as before.
 - 📋 **History** — keep up to 5000 alerts or 5 days; choose separately what the card's 📋 panel shows.
 - 🌊 **New `water` theme**, **pulse** and **background flash** for any theme.
 - 🧪 **Safer test mode & previews** — they only apply while the editor is open, so nothing leaks onto the live dashboard.
@@ -725,6 +726,7 @@ A popup on a dark tablet, or behind its screensaver, isn't seen. How the screen 
 | `view` | | A dashboard view as the popup: `dashboard/view`, e.g. `eac-popups/doorbell` (see below) |
 | `message`, `title` | | Banner text (title as a second line), or the popup's title |
 | `theme`, `icon`, `badge` | | Banner look (`badge: false` = none) |
+| `priority` | info | `critical`, `warning`, `info`, `low`: a newer popup replaces the open one unless the open one is higher (a lower one waits and shows after it, if it hasn't expired); a banner's badge |
 | `duration` | popup `30`, banner `8` | Seconds before it closes on its own; `0` = until closed |
 | `position` | `top` | Banner position: `top`, `center`, `bottom` |
 | `width`, `height` | `100`, the card's height | Popup size, as `overlay_width` / `overlay_height` (it fits to the screen as `overlay_fit`) |

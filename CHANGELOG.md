@@ -1,5 +1,11 @@
 # Changelog
 
+## v2026.11.30.68
+
+- **Priority, separate from the theme.** Each alert (editor: next to the theme) and each pushed popup or banner can have `priority: critical | warning | info | low`. The theme now only sets the look; the priority sets the badge, the sound, the spoken prefix, the overlay max-age and the minimal theme's accent. With no priority (Auto) each alert keeps its theme's category, so nothing changes until you set one. (A number 1–4 is still AlertTicker's old setting and is turned into the list order.)
+- **Popups give way by priority.** A newer popup replaces the open one unless the open one has a higher priority; a lower one waits and shows when that one closes, if it hasn't expired by then. Pushed popups without a priority count as info.
+- A pushed banner waiting behind a popup now also waits behind a popup that opens after it.
+
 ## v2026.11.30.67
 
 - **Fixed: on a slow tablet the popup took the full width and scrolled.** It was measured before its camera cards were drawn (they load on first use there), so it looked short and kept the full width. It now waits until every card in it is drawn (at most 3 s), then sizes itself while hidden and shows once. If its cards still change size later, it sizes again.

@@ -133,6 +133,7 @@ alerts:
 | `message` | `string` | ✅ | Text shown when active — supports `{name}`, `{entity}`, `{state}`, `{timer}`, `{device}` |
 | `secondary_text` | `string` | ❌ | Static second line below the message — supports `{state}`, `{name}`, `{entity}` |
 | `theme` | `string` | ❌ | Built-in theme or a [custom theme](#custom-themes--alert-preset-associations) id (default: `emergency`) |
+| `priority` | `string` | ❌ | `critical`, `warning`, `info` or `low`, separate from the theme (which sets only the look). Sets the badge, the sound, the overlay max-age and which popup gives way. Empty = the theme's category. (A number 1–4 is AlertTicker's old setting: the editor turns it into the list order.) |
 | `priority` | `number` | ❌ | *Legacy:* 1–4. Still sorts YAML that has it; the editor replaces it with the list order |
 | `enabled` | `boolean` | `true` | `false` switches the alert off — nothing on the card, in the overlay, TTS or push (test mode still previews it) |
 | `icon` | `string` | ❌ | Emoji or `mdi:` icon override |

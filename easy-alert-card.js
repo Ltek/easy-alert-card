@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.67
+// Version: v2026.11.30.68
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.30.67";
+const CARD_VERSION = "2026.11.30.68";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -170,6 +170,19 @@ const THEME_META = {
   // --- Music ---
   music:        { icon: "🎵", category: "info",     color: "#e040fb", bg: "linear-gradient(135deg,#1a001a,#2e0033)" },
 };
+
+// Priority (separate from the theme, which sets only the look): critical, warning, info or low. It decides the
+// badge, the sound, the spoken prefix, the overlay max-age and which popup gives way. No priority = the theme's
+// category, as before. A number (1–4) is AlertTicker's old setting: the editor turns it into the list order.
+const _PRIO_CAT = { critical: "critical", warning: "warning", info: "info", low: "low" };
+const _PRIO_RANK = { critical: 4, warning: 3, info: 2, timer: 2, style: 2, ok: 1, low: 1 };
+function _atcPrioWord(p) { return typeof p === "string" ? _PRIO_CAT[p.trim().toLowerCase()] || null : null; }
+/** The category an alert behaves as: its priority, else its theme's category. */
+function _atcCat(alert, fallback = "info") {
+  return _atcPrioWord(alert?.priority) || (THEME_META[alert?.theme] || {}).category || fallback;
+}
+/** Old numeric priority (AlertTicker), or null. */
+function _atcNumPrio(p) { return typeof p === "number" || (typeof p === "string" && /^\d+$/.test(p.trim())) ? Number(p) : null; }
 
 // ---------------------------------------------------------------------------
 // TTS fallback message prefixes by language and theme category
@@ -322,6 +335,7 @@ const T = {
     warning_label: "Warning",
     info_label: "Information",
     success_label: "Resolved",
+    low_label: "Low",
     no_alerts: "No active alerts",
     all_clear: "All clear",
     priority_short: "P",
@@ -2126,14 +2140,17 @@ function _atcMigrateConfig(config) {
   let alerts = Array.isArray(config?.alerts) ? config.alerts : [];
   let priorityMoved = false;
   const minP = config?.overlay_min_priority;
-  if (alerts.some((a) => a && a.priority != null) || minP != null) {
+  // A priority word (critical, warning, info, low) is the current setting and stays.
+  if (alerts.some((a) => a && _atcNumPrio(a.priority) != null) || minP != null) {
     priorityMoved = true;
     alerts = alerts.map((a, i) => ({ a, i }))
-      .sort((x, y) => ((x.a?.priority ?? 99) - (y.a?.priority ?? 99)) || (x.i - y.i))
+      .sort((x, y) => ((_atcNumPrio(x.a?.priority) ?? 99) - (_atcNumPrio(y.a?.priority) ?? 99)) || (x.i - y.i))
       .map(({ a }) => {
         if (!a || typeof a !== "object") return a;
-        const { priority, ...rest } = a;
-        if (minP != null && (priority ?? 3) > minP) rest.overlay = false;
+        const old = _atcNumPrio(a.priority);
+        const rest = { ...a };
+        if (old != null) delete rest.priority;
+        if (minP != null && (old ?? 3) > minP) rest.overlay = false;
         return rest;
       });
     config = { ...config, alerts };
@@ -2729,6 +2746,7 @@ const _ATC_OVERLAY = (() => {
   // inside it keep running, and their banners show above it.
   let _pp = null;          // { root, panel, body, el, sig, cfg, timer, hassPoll, hass, onClose }
   let _ppPendingPush = null; // the newest pushed banner that came while a popup was open
+  let _ppPendingPopup = null; // a lower-priority popup that came while one was open
   let _ppRotDone = null;   // { cardId, keys } when the popup came from a rotation: closed = done
   let _paintingRotation = false;
   const _ppSize = (v, unit) => {
@@ -2970,7 +2988,7 @@ const _ATC_OVERLAY = (() => {
     const d = _pp.cfg.overlay_duration != null ? Number(_pp.cfg.overlay_duration) : 30; // 0 = until closed
     if (d > 0) _pp.timer = setTimeout(() => _ppClose(), d * 1000);
   }
-  function _ppClose() {
+  function _ppClose(replacing = false) {
     if (!_pp) return;
     const p = _pp;
     clearTimeout(p.timer); clearInterval(p.hassPoll);
@@ -2988,14 +3006,19 @@ const _ATC_OVERLAY = (() => {
       _ppRotDone = null;
     }
     try { p.root.remove(); } catch (_) {}
-    if (_ppPendingPush) { // a pushed banner waited behind the popup: show it now
-      const a = _ppPendingPush; _ppPendingPush = null;
-      setTimeout(() => { try { if (!_ppOpen()) _paint(...a); } catch (_) {} }, 300);
+    if (!replacing && _ppPendingPopup) { // a lower-priority popup waited: show it now, if still in time
+      const w = _ppPendingPopup; _ppPendingPopup = null;
+      if (Date.now() < w.until) setTimeout(() => { try { if (!_ppOpen()) _ppShow(...w.args); } catch (_) {} }, 300);
+    }
+    if (!replacing && _ppPendingPush) { // a pushed banner waited behind the popup: show it now (or, if a waiting
+      const a = _ppPendingPush; _ppPendingPush = null; // popup opens first, it waits again behind that one)
+      setTimeout(() => { try { _paint(...a); } catch (_) {} }, 350);
     }
   }
-  function _ppShow(cfg, msg, hass) {
+  function _ppShow(cfg, msg, hass, cat = "info", force = false) {
     _ensureStyle();
     hass = hass || _getHass();
+    const rank = _PRIO_RANK[cat] ?? 2;
     const sig = JSON.stringify(cfg.overlay_card) + "|" + [cfg.overlay_title, cfg.overlay_width, cfg.overlay_height,
       cfg.overlay_close_button, cfg.overlay_tap_outside, cfg.overlay_dismissible, cfg.overlay_duration, cfg.overlay_hold_screensaver, cfg.overlay_fit].join("|");
     if (_ppOpen() && _pp.sig === sig) { // the same popup: keep it (and its streams), refresh the title
@@ -3004,7 +3027,16 @@ const _ATC_OVERLAY = (() => {
       _ppArmTimer(); // triggered again: its time starts over
       return;
     }
-    if (_pp) _ppClose(); // a different popup replaces it (newest wins)
+    // A different popup replaces it, unless the open one has a higher priority: then this one waits and shows
+    // when that one closes (if it hasn't expired by then). Only the most important waiting one is kept.
+    if (_ppOpen() && !force && rank < (_pp.rank ?? 2)) {
+      const d = cfg.overlay_duration != null ? Number(cfg.overlay_duration) : 30;
+      if (!_ppPendingPopup || rank >= _ppPendingPopup.rank) {
+        _ppPendingPopup = { args: [cfg, msg, hass, cat], rank, until: d > 0 ? Date.now() + d * 1000 : Infinity };
+      }
+      return;
+    }
+    if (_pp) _ppClose(true); // a different popup replaces it (newest wins)
     // From a rotation: its slides count as shown once the popup is closed.
     const fromRot = _paintingRotation && _rotation ? { cardId: _rotation.cardId, keys: _rotation.items.map((x) => x.dedupeKey) } : null;
     // Supersede: a page banner on screen closes now, without marking it shown.
@@ -3038,7 +3070,7 @@ const _ATC_OVERLAY = (() => {
     _host().appendChild(root);
     root.setAttribute("open", "");
     if (typeof root.showPopover === "function") { try { root.setAttribute("popover", "manual"); root.showPopover(); } catch (_) {} }
-    _pp = { root, panel, body, el: null, sig, cfg, timer: null, hassPoll: null, hass };
+    _pp = { root, panel, body, el: null, sig, cfg, timer: null, hassPoll: null, hass, rank };
     _ppRotDone = fromRot;
     if (cfg.overlay_hold_screensaver !== false) _ksHold(true); // Kiosk Satellite: no screensaver over it
     // Touching the popup restarts its timer; Escape closes it.
@@ -3085,7 +3117,7 @@ const _ATC_OVERLAY = (() => {
 
   function _paintNow(icon, cat, badge, msg, cfg, theme, secondary, cameraUrl, cameraLive, camHass, camState, counterText) {
     if (cfg?.overlay_content === "card" && cfg.overlay_card && typeof cfg.overlay_card === "object" && !cfg.__eacInside) {
-      _ppShow(cfg, msg, camHass);
+      _ppShow(cfg, msg, camHass, cat);
       return;
     }
     // Supersede: while a popup is open, only banners from cards inside it (or editor previews) paint.
@@ -3402,10 +3434,12 @@ const _ATC_OVERLAY = (() => {
       ...(d.dismissible === false ? { overlay_dismissible: false } : {}),
       ...(d.wake != null ? { overlay_wake: !!d.wake } : {}),
     };
+    // Pushed: its priority, else its theme's category; a popup with neither counts as info
+    const pcat = _atcPrioWord(d.priority) || (THEME_META[d.theme] || {}).category || "info";
     const popup = (card, title) => {
       const cfg = { ...base, overlay_content: "card", overlay_card: card, overlay_title: title,
         overlay_width: d.width, overlay_height: d.height, ...(d.wake == null ? { overlay_wake: true } : {}) };
-      _paint("", "info", "", String(d.message ?? ""), cfg, d.theme, "", null, false, hass, null);
+      _paint("", pcat, "", String(d.message ?? ""), cfg, d.theme, "", null, false, hass, null);
     };
     if (d.card && typeof d.card === "object" && d.card.type) { popup(d.card, d.title); return; }
     if (d.view) { // a dashboard view, read from Home Assistant now: edits show the next time
@@ -3417,11 +3451,11 @@ const _ATC_OVERLAY = (() => {
     const msg = String(d.message ?? d.title ?? "");
     if (!msg) return;
     const meta = THEME_META[d.theme] || {};
-    const cat = meta.category || "info";
+    const cat = pcat;
     const tLang = T[(hass?.language || "en").split("-")[0]] || T.en;
     const rawIcon = d.icon || meta.icon || "🔔";
     const icon = /^[\w-]+:/.test(rawIcon) ? `<ha-icon icon="${String(rawIcon).replace(/"/g, "")}"></ha-icon>` : _ovEsc(rawIcon);
-    const badge = d.badge === false ? "" : _ovEsc(d.badge || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label }[cat] ?? tLang.info_label));
+    const badge = d.badge === false ? "" : _ovEsc(d.badge || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
     _currentWatcherAlert = null;
     _paint(icon, cat, badge, _ovEsc(msg), base, d.theme, d.title && d.message ? _ovEsc(String(d.title)) : "", null, false, hass, null);
   }
@@ -3524,7 +3558,7 @@ const _ATC_OVERLAY = (() => {
   }
   function _ovTooOld(cfg, a, es) {
     if (!es?.attributes?.notification_type) return false;
-    const lim = _ovMaxAgeS(cfg, (THEME_META[a.theme] || {}).category || "info");
+    const lim = _ovMaxAgeS(cfg, _atcCat(a));
     if (!(lim > 0)) return false;
     const t = Date.parse(es.attributes.created_at || "");
     return Number.isFinite(t) && Date.now() - t > lim * 1000;
@@ -3547,11 +3581,11 @@ const _ATC_OVERLAY = (() => {
     const matches = _findAllFilterMatches(hass, a)
       .filter(([eid, es]) => !_ovTooOld(reg.config, a, es) && !_ovShownNotif.has(_ovNotifKey(eid, es)) && !_ovMuted(hass, a, eid));
     if (!matches.length) return [];
-    const cat     = (THEME_META[a.theme] || {}).category || "info";
+    const cat     = _atcCat(a);
     const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "🔔";
     const icon    = /^[\w-]+:/.test(rawIcon)
       ? `<ha-icon icon="${rawIcon}"${a.icon_color ? ` style="color:${a.icon_color}"` : ""}></ha-icon>` : rawIcon;
-    const badge   = a.show_badge === false ? "" : (a.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label }[cat] ?? tLang.info_label));
+    const badge   = a.show_badge === false ? "" : (a.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
     const base = { icon, cat, badge, cfg: reg.config, theme: a.theme, cameraUrl: null, cameraLive: false, camHass: hass, camState: null };
     const names = matches.map(([eid, es]) => es?.attributes?.friendly_name || eid);
     if (a.group && matches.length >= (a.group_min || 3)) {
@@ -3746,7 +3780,7 @@ const _ATC_OVERLAY = (() => {
             // Per-alert overlay exclusion (#160)
             if (a.overlay === false) return;
             // Global priority gate (#160)
-            if (reg.config?.overlay_min_priority != null && (a.priority ?? 3) > reg.config.overlay_min_priority) return;
+            if (reg.config?.overlay_min_priority != null && (_atcNumPrio(a.priority) ?? 3) > reg.config.overlay_min_priority) return;
             if (a.trigger_delay) {
               const dk = id + ":" + i;
               if (_ovDelayActive.has(dk)) {
@@ -3869,14 +3903,14 @@ const _ATC_OVERLAY = (() => {
             const a = reg.alerts[i];
             if (!a) continue;
             if (a.overlay === false) continue;
-            if (reg.config.overlay_min_priority != null && (a.priority ?? 3) > reg.config.overlay_min_priority) continue;
+            if (reg.config.overlay_min_priority != null && (_atcNumPrio(a.priority) ?? 3) > reg.config.overlay_min_priority) continue;
             if (_atcIsFilterAlert(a)) { items.push(..._ovFilterRotationItems(hass, a, i, reg, tLang)); newBases.add(i); continue; }
-            const cat     = (THEME_META[a.theme] || {}).category || "info";
+            const cat     = _atcCat(a);
             const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "🔔";
             const icon    = (rawIcon && /^[\w-]+:/.test(rawIcon))
               ? `<ha-icon icon="${rawIcon}"${a.icon_color ? ` style="color:${a.icon_color}"` : ""}></ha-icon>`
               : rawIcon;
-            const badge   = a.show_badge === false ? "" : (a.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label }[cat] ?? tLang.info_label));
+            const badge   = a.show_badge === false ? "" : (a.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
             const msg     = _resolveMsg(hass, a);
             const entityPart = (() => {
               if (!a.secondary_entity) return "";
@@ -3948,12 +3982,12 @@ const _ATC_OVERLAY = (() => {
                 : Promise.resolve(rawFilter.replace(/\s+/g, " ").trim() || fname);
               let filterSecondary = "";
               if (a.show_filter_name !== false) filterSecondary = a.show_filter_state ? `${fname}: ${fstate}` : fname;
-              const cat     = (THEME_META[a.theme] || {}).category || "info";
+              const cat     = _atcCat(a);
               const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "🔔";
               const icon    = (rawIcon && /^[\w-]+:/.test(rawIcon))
                 ? `<ha-icon icon="${rawIcon}"${a.icon_color ? ` style="color:${a.icon_color}"` : ""}></ha-icon>` : rawIcon;
               const tLang  = T[reg.lang] || T.en;
-              const badge  = a.show_badge === false ? "" : (a.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label }[cat] ?? tLang.info_label));
+              const badge  = a.show_badge === false ? "" : (a.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
               const cameraLive = !!a.camera_live;
               const camState   = (a.camera_entity && cameraLive) ? (hass.states[a.camera_entity] || null) : null;
               const camUrl     = (a.camera_entity && !cameraLive) ? (hass.states[a.camera_entity]?.attributes?.entity_picture || null) : null;
@@ -3978,13 +4012,13 @@ const _ATC_OVERLAY = (() => {
           if (newBases.has(i)) continue; // already notified or was already active
           const key = "e:" + _atcAlertKey(a) + ":" + i;
           if (_isDupe(key)) continue;
-          const cat     = (THEME_META[a.theme] || {}).category || "info";
+          const cat     = _atcCat(a);
           const rawIcon = a.icon || (THEME_META[a.theme] || {}).icon || "🔔";
           const icon    = (rawIcon && /^[\w-]+:/.test(rawIcon))
             ? `<ha-icon icon="${rawIcon}"${a.icon_color ? ` style="color:${a.icon_color}"` : ""}></ha-icon>`
             : rawIcon;
           const tLang  = T[reg.lang] || T.en;
-          const badge  = a.show_badge === false ? "" : (a.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label }[cat] ?? tLang.info_label));
+          const badge  = a.show_badge === false ? "" : (a.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
           const msgPromise = _resolveMsgAsync(hass, a);
           const entityPart = (() => {
             if (!a.secondary_entity) return "";
@@ -4058,18 +4092,18 @@ const _ATC_OVERLAY = (() => {
       try {
         const tLang = T[lang] || T.en;
         const alert = a || { theme: "emergency", icon: "🚨", message: sampleMsg || "Test" };
-        const cat = (THEME_META[alert.theme] || {}).category || "info";
+        const cat = _atcCat(alert);
         const rawIcon = alert.icon || (THEME_META[alert.theme] || {}).icon || "🔔";
         const icon = /^[\w-]+:/.test(rawIcon)
           ? `<ha-icon icon="${rawIcon}"${alert.icon_color ? ` style="color:${alert.icon_color}"` : ""}></ha-icon>` : rawIcon;
-        const badge = alert.show_badge === false ? "" : (alert.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label }[cat] ?? tLang.info_label));
+        const badge = alert.show_badge === false ? "" : (alert.badge_label || ({ critical: tLang.critical, warning: tLang.warning_label, ok: tLang.success_label, low: tLang.low_label || "Low" }[cat] ?? tLang.info_label));
         const msgP = (hass && alert.message) ? _resolveMsgAsync(hass, alert).catch(() => alert.message) : Promise.resolve(alert.message || "");
         const secP = (hass && alert.secondary_text) ? _resolveMsgAsync(hass, { ...alert, message: alert.secondary_text }).catch(() => "") : Promise.resolve("");
         return Promise.all([msgP, secP]).then(([m, sec]) => {
           _currentWatcherAlert = null;
           const text = (m && String(m).trim()) || alert.name || sampleMsg || "Test";
           if (cfg?.overlay_content === "card" && cfg.overlay_card && typeof cfg.overlay_card === "object") {
-            _ppShow(cfg, text, hass); // the real popup; it closes like any popup (✕, outside, Escape)
+            _ppShow(cfg, text, hass, cat, true); // the real popup; it closes like any popup (✕, outside, Escape)
             return;
           }
           // A banner preview shows even above an open popup
@@ -6294,7 +6328,7 @@ class EasyAlertCard extends LitElement {
   _buildTtsFallback(alert) {
     const lang = (this._hass?.language || "en").split("-")[0].toLowerCase();
     const dict = TTS_PREFIXES[lang] || TTS_PREFIXES.en;
-    const category = (THEME_META[alert.theme] || {}).category || "warning";
+    const category = _atcCat(alert, "warning");
     const fn = dict[category] || dict._default;
     const es = alert.entity ? this._hass?.states[alert.entity] : null;
     const name = es?.attributes?.friendly_name || alert.entity || "";
@@ -6403,7 +6437,7 @@ class EasyAlertCard extends LitElement {
       // iOS/Safari suspends AudioContext until a user gesture; resume() unlocks it
       // when the context was previously warmed by a prior interaction.
       if (ctx.state === "suspended") ctx.resume();
-      const cat = (THEME_META[alert.theme] || {}).category || "info";
+      const cat = _atcCat(alert);
       const now = ctx.currentTime;
 
       const tone = (freq, start, dur, vol = 0.3) => {
@@ -7322,12 +7356,13 @@ class EasyAlertCard extends LitElement {
   _getCategoryLabel(alert) {
     if (alert.show_badge === false) return null;
     if (alert.badge_label) return alert.badge_label;
-    const cat = (THEME_META[alert.theme] || {}).category || "info";
+    const cat = _atcCat(alert);
     switch (cat) {
       case "critical": return this._t("critical");
       case "warning":  return this._t("warning_label");
       case "info":     return this._t("info_label");
       case "ok":       return this._t("success_label");
+      case "low":      return this._t("low_label");
       case "timer":    return this._t("info_label");
       default:         return this._t("info_label");
     }
@@ -7408,13 +7443,14 @@ class EasyAlertCard extends LitElement {
   }
 
   /** Returns an accent colour based on the theme category (used by minimal theme) */
-  _getAccentColor(theme) {
-    const cat = (THEME_META[theme] || {}).category || "style";
+  _getAccentColor(theme, alert) {
+    const cat = _atcPrioWord(alert?.priority) || (THEME_META[theme] || {}).category || "style";
     switch (cat) {
       case "critical": return "#e53935";
       case "warning":  return "#ff9800";
       case "info":     return "#29b6f6";
       case "ok":       return "#4caf50";
+      case "low":      return "#78909c";
       default:         return "#9e9e9e";
     }
   }
@@ -7605,7 +7641,7 @@ class EasyAlertCard extends LitElement {
     if (!alert) return html``;
     const icon = this._getIcon(alert);
     const label = this._getCategoryLabel(alert);
-    const accent = this._getAccentColor(alert.theme);
+    const accent = this._getAccentColor(alert.theme, alert);
     return html`
       <div class="at-minimal" style="--minimal-accent: ${accent}">
         <div class="mn-icon">${icon}</div>
