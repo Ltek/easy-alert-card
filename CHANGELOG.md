@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.11.30.65
+
+- **A popup designed on a dashboard view.** Push `view: dashboard/view` (for example `eac-popups/doorbell`) with `easy_alert_show`, and each browser reads that view from Home Assistant when the event comes and shows its cards in the popup. Build the popup in the normal dashboard editor; an edit shows the next time it opens, on every device, with nothing to set up on them. Masonry, panel and sections views (headings left out); the view's title is the popup's title unless the event gives one. If the view can't be read, the popup says why.
+- **Closing a popup from a button in it:** `tap_action: { action: fire-dom-event, easy_alert: close }`. **And from an automation:** the event `easy_alert_close` (optional `users`) closes it on every device.
+
 ## v2026.11.30.64
 
 - **A pushed banner that arrives while a popup is open now shows when the popup closes** (it used to be dropped; a card's own banners already came back).

@@ -719,7 +719,8 @@ A popup on a dark tablet, or behind its screensaver, isn't seen. How the screen 
 
 | Field | | |
 |---|---|---|
-| `card` | | Any card config: shown as a popup. Without it, `message` is shown as a banner |
+| `card` | | Any card config: shown as a popup. Without it (and without `view`), `message` is shown as a banner |
+| `view` | | A dashboard view as the popup: `dashboard/view`, e.g. `eac-popups/doorbell` (see below) |
 | `message`, `title` | | Banner text (title as a second line), or the popup's title |
 | `theme`, `icon`, `badge` | | Banner look (`badge: false` = none) |
 | `duration` | popup `30`, banner `8` | Seconds before it closes on its own; `0` = until closed |
@@ -732,6 +733,19 @@ A popup on a dark tablet, or behind its screensaver, isn't seen. How the screen 
 Give each camera picture its `aspect_ratio` (for example `"1:1"` for a square doorbell, `"16:9"` for most cameras) and the popup opens at exactly the picture's size, on every device, from the first time. Without it the card learns the camera's shape the first time it plays.
 
 Home Assistant lets only **admin** users receive custom events, so a non-admin login (often a wall tablet's) never sees them; use the helper way there. Any admin's browser receives every event, so don't put secrets in one. The same event twice within 10 seconds shows once.
+
+**A popup you design on a dashboard:** make a dashboard for popups (Settings → Dashboards → Add, for example *EAC popups* at `eac-popups`; it can be hidden from the sidebar), add a view with a path (`doorbell`), and put the cards on it in the normal editor. Then send just its name:
+
+```yaml
+- event: easy_alert_show
+  event_data:
+    title: "{{ now().strftime('%I:%M %p') }}"   # leave out to use the view's title
+    view: eac-popups/doorbell
+```
+
+Each browser reads the view from Home Assistant when the event comes, so an edit shows the next time it opens, on every device, with nothing to set up on them. `dashboard` is the dashboard's URL path (`lovelace` for the default one); `view` is the view's path or its number (`0` = the first). Masonry and panel views give their cards, sections views every section's cards (headings left out), stacked top to bottom. The login has to be allowed to open that dashboard. If the view can't be read, the popup says why.
+
+**Closing a popup:** ✕, a tap outside, Escape, or after `duration`. A button in the popup can close it with `tap_action: { action: fire-dom-event, easy_alert: close }`, and an automation can close it on every device with the event `easy_alert_close` (optional `users`).
 
 **Which browsers are ready:** fire `easy_alert_report` with `todo: todo.your_list`, and every open browser (admin logins) adds one line to that to-do list: the device (Companion app, Kiosk Satellite, or browser), the user, the card version, which overlay cards it has saved, and the page it is on.
 

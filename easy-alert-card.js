@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.64
+// Version: v2026.11.30.65
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.30.64";
+const CARD_VERSION = "2026.11.30.65";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -3272,6 +3272,13 @@ const _ATC_OVERLAY = (() => {
     _pushConn = conn;
     _pushUnsub = conn.subscribeEvents((ev) => { try { _onPush(ev); } catch (_) {} }, PUSH_EVENT).catch(() => null);
     conn.subscribeEvents((ev) => { try { _onReport(ev); } catch (_) {} }, REPORT_EVENT).catch(() => null);
+    conn.subscribeEvents((ev) => {
+      try {
+        const u = [].concat(ev?.data?.users ?? []).map(String).filter(Boolean), h = _getHass();
+        if (u.length && !u.some((x) => x === h?.user?.name || x === h?.user?.id)) return;
+        if (_ppOpen()) _ppClose();
+      } catch (_) {}
+    }, "easy_alert_close").catch(() => null);
   }
   // easy_alert_report {todo: "todo.x"}: every open browser adds one line to that to-do list,
   // saying what it is and what it would show. For finding out why one device doesn't.
@@ -3313,10 +3320,16 @@ const _ATC_OVERLAY = (() => {
       ...(d.dismissible === false ? { overlay_dismissible: false } : {}),
       ...(d.wake != null ? { overlay_wake: !!d.wake } : {}),
     };
-    if (d.card && typeof d.card === "object" && d.card.type) {
-      const cfg = { ...base, overlay_content: "card", overlay_card: d.card, overlay_title: d.title,
+    const popup = (card, title) => {
+      const cfg = { ...base, overlay_content: "card", overlay_card: card, overlay_title: title,
         overlay_width: d.width, overlay_height: d.height, ...(d.wake == null ? { overlay_wake: true } : {}) };
       _paint("", "info", "", String(d.message ?? ""), cfg, d.theme, "", null, false, hass, null);
+    };
+    if (d.card && typeof d.card === "object" && d.card.type) { popup(d.card, d.title); return; }
+    if (d.view) { // a dashboard view, read from Home Assistant now: edits show the next time
+      _viewCard(hass, String(d.view))
+        .then(({ card, title }) => popup(card, d.title ?? title))
+        .catch((e) => popup({ type: "markdown", content: `**Easy Alert Card:** ${String(e?.message || e).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}` }, d.title));
       return;
     }
     const msg = String(d.message ?? d.title ?? "");
@@ -3330,6 +3343,39 @@ const _ATC_OVERLAY = (() => {
     _currentWatcherAlert = null;
     _paint(icon, cat, badge, _ovEsc(msg), base, d.theme, d.title && d.message ? _ovEsc(String(d.title)) : "", null, false, hass, null);
   }
+  /**
+   * "dashboard/view": the cards of that dashboard view, as one vertical stack. dashboard is the
+   * dashboard's URL path ("lovelace" = the default one), view is the view's path or its number
+   * (0 = the first). Masonry and panel views give their cards, sections views every section's
+   * cards in order. Read with lovelace/config, which any login that can open the dashboard may use.
+   */
+  async function _viewCard(hass, ref) {
+    const m = /^\/?([^/]+)\/([^/]+)\/?$/.exec(ref.trim());
+    if (!m) throw new Error(`view "${ref}": write it as dashboard/view, e.g. eac-popups/doorbell`);
+    const [, dash, vref] = m;
+    if (typeof hass?.callWS !== "function") throw new Error("no connection to Home Assistant");
+    let conf;
+    try { conf = await hass.callWS({ type: "lovelace/config", url_path: dash === "lovelace" ? null : dash }); }
+    catch (e) { throw new Error(`dashboard "${dash}" not found or not allowed for this login (${e?.message || e?.code || e})`); }
+    const views = Array.isArray(conf?.views) ? conf.views : [];
+    const view = views.find((v) => v?.path === vref) ?? (/^\d+$/.test(vref) ? views[Number(vref)] : undefined);
+    if (!view) throw new Error(`no view "${vref}" on dashboard "${dash}" (views: ${views.map((v, i) => v?.path || i).join(", ") || "none"})`);
+    const cards = [];
+    if (Array.isArray(view.cards)) cards.push(...view.cards);
+    if (Array.isArray(view.sections)) for (const sec of view.sections) if (Array.isArray(sec?.cards)) cards.push(...sec.cards);
+    // A sections view's heading cards title its sections; in a popup they'd only take room.
+    const shown = cards.filter((c) => c && typeof c === "object" && c.type && !(view.sections && c.type === "heading"));
+    if (!shown.length) throw new Error(`view "${vref}" has no cards`);
+    return { card: shown.length === 1 ? shown[0] : { type: "vertical-stack", cards: shown }, title: view.title };
+  }
+  // Closing from a button in the popup: tap_action { action: fire-dom-event, easy_alert: close }.
+  // Home Assistant sends that as an ll-custom event. From an automation: the easy_alert_close event.
+  try {
+    window.addEventListener("ll-custom", (e) => {
+      const x = e?.detail?.easy_alert ?? e?.detail?.easy_alert_card;
+      if (x === "close" && _ppOpen()) _ppClose();
+    });
+  } catch (_) {}
   const _ovEsc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // Subscribe as soon as Home Assistant's page is there, even with no overlay card on it.
   try {
@@ -3910,6 +3956,7 @@ const _ATC_OVERLAY = (() => {
     _fitWidth: _ppFitWidth,
     _prepCard: (card, hass) => Promise.resolve(_ppPrepCard(card, hass)),
     _report: (ev) => _onReport(ev),
+    _viewCard: (hass, ref) => _viewCard(hass, ref),
     closePopup: () => _ppClose(),
     popupOpen: () => _ppOpen(),
     // Editor "Test overlay": paint the real banner now with this config, for one alert or a
