@@ -663,12 +663,12 @@ alerts:
 | `overlay_card` | | Any card config. Until it's set, the overlay shows the banner |
 | `overlay_title` | *(none)* | Title bar text. `{time}` = when it opened, `{message}` = the alert's message, `{entity:sensor.x}` = an entity's state. No title = no title bar (the ✕ floats top-right) |
 | `overlay_width` / `overlay_height` | `100` / *(the card's height)* | A number is a share of the screen (vw / vh); `600px` is a fixed size. `overlay_height: 100` = the whole screen height |
-| `overlay_fit` | `true` | No scrolling: when the card is taller than the screen, the popup gets narrower until it fits, which also leaves room to tap outside it. Works for cameras and pictures; a card that doesn't get shorter when narrower keeps the full width and scrolls |
+| `overlay_fit` | `true` | No scrolling: when the card is taller than the screen, the popup gets narrower until it fits, which also leaves room to tap outside it. Each camera picture (`picture-entity`, `picture-glance`) keeps its camera's shape (learned the first time, from its snapshot or stream), so the popup opens once at its final size. Set `aspect_ratio` on a picture to choose its shape yourself. A card that doesn't get shorter when narrower keeps the full width and scrolls |
 | `overlay_close_button` / `overlay_tap_outside` | `true` | ✕ button, and closing by tapping outside the card |
-| `overlay_duration` | `0` for a popup | Seconds before it closes on its own; `0` = until closed |
+| `overlay_duration` | `30` for a popup | Seconds before it closes on its own (it starts over when you touch it, or when the alert fires again); `0` = until closed |
 | `overlay_dismissible` | `true` | `false` = no ✕, no tap outside, no Escape: it closes after `overlay_duration` only |
 
-The popup is card-wide: every alert of that card opens it. For other alerts with a banner, use a second Easy Alert Card.
+The popup is card-wide: every alert of that card opens it. For other alerts with a banner, use a second Easy Alert Card. A newer popup (from any card, or pushed) replaces the one that's open; banners wait until it closes.
 
 #### Waking the screen
 
@@ -700,6 +700,8 @@ A popup on a dark tablet, or behind its screensaver, isn't seen. How the screen 
 
 #### Showing an alert from an automation
 
+**Which way to use:** an alert on the card only works in a browser that has loaded that card at least once (the browser saves its alerts then, and watches for them from any view after that). A browser that never opened the card's view, or a phone app that shows a different dashboard, shows nothing. An event needs no setup: every browser with Easy Alert Card loaded at all shows it, like a Browser Mod popup.
+
 **With an ordinary alert** (works for every user): let the automation change a helper, and give the card an alert on it. For example, an `input_button.front_popup` that the automation presses, and an alert with `entity: input_button.front_popup` and **Trigger on ANY state change** (`on_change: true`). All the alert's settings apply: popup or banner, snooze, wake.
 
 **With an event** (shows at once, admin users only): fire `easy_alert_show`, and every browser with Easy Alert Card loaded shows it, on any view:
@@ -720,7 +722,7 @@ A popup on a dark tablet, or behind its screensaver, isn't seen. How the screen 
 | `card` | | Any card config: shown as a popup. Without it, `message` is shown as a banner |
 | `message`, `title` | | Banner text (title as a second line), or the popup's title |
 | `theme`, `icon`, `badge` | | Banner look (`badge: false` = none) |
-| `duration` | popup `0`, banner `8` | Seconds before it closes on its own |
+| `duration` | popup `30`, banner `8` | Seconds before it closes on its own; `0` = until closed |
 | `position` | `top` | Banner position: `top`, `center`, `bottom` |
 | `width`, `height` | `100`, the card's height | Popup size, as `overlay_width` / `overlay_height` (it fits to the screen as `overlay_fit`) |
 | `dismissible` | `true` | `false` = it can only close on its own |
@@ -728,6 +730,8 @@ A popup on a dark tablet, or behind its screensaver, isn't seen. How the screen 
 | `users` | everyone | Home Assistant user names or ids to show it for |
 
 Home Assistant lets only **admin** users receive custom events, so a non-admin login (often a wall tablet's) never sees them; use the helper way there. Any admin's browser receives every event, so don't put secrets in one. The same event twice within 10 seconds shows once.
+
+**Which browsers are ready:** fire `easy_alert_report` with `todo: todo.your_list`, and every open browser (admin logins) adds one line to that to-do list: the device (Companion app, Kiosk Satellite, or browser), the user, the card version, which overlay cards it has saved, and the page it is on.
 
 #### Phones with a notch, and testing the banner
 

@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.62
+// Version: v2026.11.30.63
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.30.62";
+const CARD_VERSION = "2026.11.30.63";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2638,6 +2638,7 @@ const _ATC_OVERLAY = (() => {
       .eac-pp-close.eac-pp-float { position: absolute; top: 8px; right: 8px; z-index: 2; }
       .eac-pp-body { flex: 1; min-height: 0; overflow: auto; padding: 8px; box-sizing: border-box; }
       .eac-pp-body > * { display: block; }
+      .eac-pp-panel.eac-pp-sizing { visibility: hidden; animation: none; }
       .eac-pp-error { padding: 16px; color: var(--error-color, #db4437); }
     `;
     document.head.appendChild(_style);
@@ -2774,20 +2775,99 @@ const _ATC_OVERLAY = (() => {
     body.replaceChildren(el);
     return el;
   }
-  // overlay_fit (default on): no scrolling. Cameras and pictures grow with their width, so when
-  // the card is taller than the space, the popup gets narrower until the card fits. That also
-  // leaves room around it to tap outside. Cards that don't get shorter when narrower (a list)
-  // keep the full width and scroll.
+  // overlay_fit (default on): no scrolling, and no resizing on screen. Each camera picture gets
+  // a fixed shape (aspect_ratio, fit_mode contain) before the card is built: the shape the card
+  // learned from that camera before, else its snapshot's shape (when it loads within 0.7 s), else
+  // 16:9. With every height known, the popup is sized while still hidden and then shown once.
+  // Cameras and pictures grow with their width, so when the card is taller than the space the
+  // popup gets narrower until it fits, which leaves room around it to tap outside. Cards that
+  // don't get shorter when narrower (a list) keep the full width and scroll.
+  const _CAM_RATIO_KEY = "eac-cam-ratio";
+  const _camRatios = (() => { try { return JSON.parse(localStorage.getItem(_CAM_RATIO_KEY) || "{}") || {}; } catch (_) { return {}; } })();
+  function _camRatioLearn(eid, w, h) {
+    if (!eid || !(w > 0 && h > 0)) return;
+    const r = Math.round((w / h) * 1000) / 1000;
+    if (Math.abs((_camRatios[eid] || 0) - r) < 0.02) return;
+    _camRatios[eid] = r;
+    try { localStorage.setItem(_CAM_RATIO_KEY, JSON.stringify(_camRatios)); } catch (_) {}
+  }
+  const _PP_PIC_TYPES = new Set(["picture-entity", "picture-glance"]);
+  /** The picture cards in a card config (walks stacks, grids, conditionals). */
+  function _ppPictures(node, out = []) {
+    if (!node || typeof node !== "object") return out;
+    if (Array.isArray(node)) { node.forEach((n) => _ppPictures(n, out)); return out; }
+    if (_PP_PIC_TYPES.has(node.type)) {
+      const eid = node.camera_image || (String(node.entity || "").startsWith("camera.") ? node.entity : "");
+      if (eid && !node.aspect_ratio) out.push({ node, eid });
+    }
+    if (Array.isArray(node.cards)) _ppPictures(node.cards, out);
+    if (node.card) _ppPictures(node.card, out);
+    return out;
+  }
+  function _snapRatio(hass, eid, ms) {
+    return new Promise((res) => {
+      let done = false;
+      const fin = (v) => { if (!done) { done = true; res(v); } };
+      try {
+        const pic = hass?.states?.[eid]?.attributes?.entity_picture;
+        if (!pic) return fin(null);
+        const img = new Image();
+        img.onload = () => fin(img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : null);
+        img.onerror = () => fin(null);
+        img.src = typeof hass.hassUrl === "function" ? hass.hassUrl(pic) : pic;
+        setTimeout(() => fin(null), ms);
+      } catch (_) { fin(null); }
+    });
+  }
+  /** A copy of the card config with a fixed shape on each camera picture. Returns the config
+   *  at once when every shape is known (or can't be looked up), else a promise of it. */
+  function _ppPrepCard(card, hass) {
+    const cfg = JSON.parse(JSON.stringify(card));
+    const pics = _ppPictures(cfg);
+    const set = (p, r) => {
+      p.node.aspect_ratio = `${Math.round((r > 0 ? r : 16 / 9) * 1000)}:1000`;
+      if (!p.node.fit_mode) p.node.fit_mode = "contain";
+    };
+    const unknown = pics.filter((p) => !(_camRatios[p.eid] > 0) && hass?.states?.[p.eid]?.attributes?.entity_picture);
+    pics.filter((p) => !unknown.includes(p)).forEach((p) => set(p, _camRatios[p.eid]));
+    if (!unknown.length) return cfg;
+    return Promise.all(unknown.map(async (p) => {
+      const r = await _snapRatio(hass, p.eid, 700);
+      if (r > 0) _camRatioLearn(p.eid, r * 1000, 1000);
+      set(p, r);
+    })).then(() => cfg);
+  }
+  /** After the streams start: remember each camera's real shape for next time (no resizing now). */
+  function _ppLearnShapes(p) {
+    const seen = [];
+    const walk = (n, d = 0) => {
+      if (!n || d > 40) return;
+      if (n.localName === "ha-camera-stream") seen.push(n);
+      for (const c of [...(n.shadowRoot?.children || []), ...(n.children || [])]) walk(c, d + 1);
+    };
+    try { walk(p.body); } catch (_) {}
+    for (const cs of seen) {
+      try {
+        const eid = cs.stateObj?.entity_id;
+        let sz = cs.pictureSize;
+        if (!sz) {
+          const v = cs.shadowRoot?.querySelector("video"), im = cs.shadowRoot?.querySelector("img");
+          if (v?.videoWidth) sz = { width: v.videoWidth, height: v.videoHeight };
+          else if (im?.naturalWidth) sz = { width: im.naturalWidth, height: im.naturalHeight };
+        }
+        if (sz) _camRatioLearn(eid, sz.width, sz.height);
+      } catch (_) {}
+    }
+  }
   /** Panel width (px) that fits the card, or null for the full requested width. The card's
-   *  height is taken to follow its width (height / width stays the same), so the answer is the
-   *  same at any width: measuring again after a change doesn't move it. */
+   *  height is taken to follow its width (height / width stays the same). */
   function _ppFitWidth({ availH, contentH, innerW, chromeW, fullW, minW = 240 }) {
     if (!(availH > 0 && contentH > 0 && innerW > 0 && fullW > 0)) return null;
     const px = Math.max(minW, Math.floor(innerW * (availH / contentH) + chromeW));
     return px >= fullW ? null : px;
   }
-  function _ppFit(p) {
-    if (_pp !== p || !p.el || p.fitOff) return;
+  /** One sizing step; true when nothing changed. */
+  function _ppFitStep(p) {
     const panel = p.panel, body = p.body;
     const head = panel.querySelector(".eac-pp-head");
     const cs = getComputedStyle(body);
@@ -2795,48 +2875,58 @@ const _ATC_OVERLAY = (() => {
     const padH = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
     const panelH = panel.style.height ? panel.clientHeight : window.innerHeight;
     const availH = panelH - (head ? head.offsetHeight : 0) - padV;
-    const contentH = p.el.offsetHeight; // offset sizes: not scaled by the opening animation
+    const contentH = p.el.offsetHeight;
     const innerW = body.clientWidth - padH;
-    if (!(contentH > 0 && innerW > 0)) return;
-    // A card that didn't get shorter when the popup got narrower doesn't scale (a list; at most
-    // a little taller from wrapping): full width, and it scrolls. A picture that loaded at a
-    // different shape changes the height by more than that, and keeps fitting.
-    if (p.fitPrev && innerW < p.fitPrev.w * 0.95 && contentH > p.fitPrev.h * 0.98 && contentH < p.fitPrev.h * 1.15) {
-      p.fitOff = true; panel.style.width = p.fitW0; return;
+    if (!(contentH > 0 && innerW > 0)) return false;
+    if (p.fitPrev && innerW < p.fitPrev.w * 0.95 && contentH > p.fitPrev.h * 0.98) {
+      p.fitOff = true; panel.style.width = p.fitW0; return true; // doesn't scale: full width, scroll
     }
-    const chromeW = panel.offsetWidth - innerW;
-    const px = _ppFitWidth({ availH, contentH, innerW, chromeW, fullW: p.fitFullW });
-    const cur = panel.offsetWidth;
+    const px = _ppFitWidth({ availH, contentH, innerW, chromeW: panel.offsetWidth - innerW, fullW: p.fitFullW });
     const want = px == null ? p.fitFullW : px;
-    if (Math.abs(want - cur) < 3) return;
+    if (Math.abs(want - panel.offsetWidth) < 3) return true;
     p.fitPrev = { w: innerW, h: contentH };
     panel.style.width = px == null ? p.fitW0 : `${px}px`;
+    return false;
   }
-  function _ppFitStart(p) {
+  /** Sizes the hidden popup (a few frames, at most 1.5 s), then shows it. */
+  function _ppFitAndShow(p, fit) {
+    const show = () => { if (_pp === p) p.panel.classList.remove("eac-pp-sizing"); };
+    if (!fit || !p.el) { show(); return; }
     p.fitW0 = p.panel.style.width;
     p.fitFullW = p.panel.offsetWidth;
-    let queued = false;
-    const run = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; try { _ppFit(p); } catch (_) {} }); };
-    try { p.fitRo = new ResizeObserver(run); p.fitRo.observe(p.el); } catch (_) {}
+    const t0 = Date.now();
+    let stable = 0;
+    const step = () => {
+      if (_pp !== p) return;
+      let ok = false;
+      try { ok = p.fitOff || _ppFitStep(p); } catch (_) { ok = true; }
+      stable = ok && p.el.offsetHeight > 0 ? stable + 1 : 0;
+      if (stable >= 2 || Date.now() - t0 > 1500) { show(); return; }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    // A turned phone or a resized window: size again (the only resizing after it shows)
     p.fitOnResize = () => {
+      if (_pp !== p) return;
       p.fitOff = false; p.fitPrev = null;
       try { p.panel.style.width = p.fitW0; p.fitFullW = p.panel.offsetWidth; } catch (_) {}
-      run();
+      let n = 0;
+      const again = () => { if (_pp === p && !(_ppFitStep(p) || ++n > 6)) requestAnimationFrame(again); };
+      requestAnimationFrame(again);
     };
     window.addEventListener("resize", p.fitOnResize);
-    run();
   }
   function _ppArmTimer() {
     if (!_pp) return;
     clearTimeout(_pp.timer);
-    const d = _pp.cfg.overlay_duration != null ? Number(_pp.cfg.overlay_duration) : 0; // popups stay by default
+    const d = _pp.cfg.overlay_duration != null ? Number(_pp.cfg.overlay_duration) : 30; // 0 = until closed
     if (d > 0) _pp.timer = setTimeout(() => _ppClose(), d * 1000);
   }
   function _ppClose() {
     if (!_pp) return;
     const p = _pp;
     clearTimeout(p.timer); clearInterval(p.hassPoll);
-    try { p.fitRo?.disconnect(); window.removeEventListener("resize", p.fitOnResize); } catch (_) {}
+    try { clearTimeout(p.learnT1); clearTimeout(p.learnT2); window.removeEventListener("resize", p.fitOnResize); } catch (_) {}
     try { document.removeEventListener("keydown", p.onKey, true); } catch (_) {}
     try { if (p.root.matches?.(":popover-open")) p.root.hidePopover(); } catch (_) {}
     p.root.removeAttribute("open");
@@ -2859,6 +2949,7 @@ const _ATC_OVERLAY = (() => {
     if (_ppOpen() && _pp.sig === sig) { // the same popup: keep it (and its streams), refresh the title
       const tEl = _pp.panel.querySelector(".eac-pp-title");
       if (tEl) tEl.textContent = _ppTitle(cfg, msg, hass);
+      _ppArmTimer(); // triggered again: its time starts over
       return;
     }
     if (_pp) _ppClose(); // a different popup replaces it (newest wins)
@@ -2875,7 +2966,7 @@ const _ATC_OVERLAY = (() => {
     const h = cfg.overlay_height == null || cfg.overlay_height === "" ? "" : _ppSize(cfg.overlay_height, "vh"); // "" = as tall as the card
     const full = w === "100vw" && h === "100vh";
     const title = _ppTitle(cfg, msg, hass);
-    root.innerHTML = `<div class="eac-pp-backdrop"></div><div class="eac-pp-panel${full ? " eac-pp-full" : ""}" role="dialog" aria-modal="true">` +
+    root.innerHTML = `<div class="eac-pp-backdrop"></div><div class="eac-pp-panel eac-pp-sizing${full ? " eac-pp-full" : ""}" role="dialog" aria-modal="true">` +
       (title ? `<div class="eac-pp-head"><span class="eac-pp-title"></span></div>` : "") +
       `<div class="eac-pp-body"></div></div>`;
     const panel = root.querySelector(".eac-pp-panel");
@@ -2904,11 +2995,20 @@ const _ATC_OVERLAY = (() => {
     document.addEventListener("keydown", _pp.onKey, true);
     _ppArmTimer();
     const mine = _pp;
-    _ppMount(body, JSON.parse(JSON.stringify(cfg.overlay_card)), hass).then((el) => {
+    const fit = cfg.overlay_fit !== false;
+    const mounted = (el) => {
       if (_pp !== mine) return;
       mine.el = el;
-      if (el && cfg.overlay_fit !== false) _ppFitStart(mine);
-    });
+      _ppFitAndShow(mine, fit);
+      mine.learnT1 = setTimeout(() => _ppLearnShapes(mine), 4000);
+      mine.learnT2 = setTimeout(() => _ppLearnShapes(mine), 12000);
+    };
+    const mount = (cardCfg) => (_pp === mine ? _ppMount(body, cardCfg, mine.hass || hass).then(mounted) : null);
+    let prepped;
+    try { prepped = fit ? _ppPrepCard(cfg.overlay_card, hass) : JSON.parse(JSON.stringify(cfg.overlay_card)); }
+    catch (_) { prepped = JSON.parse(JSON.stringify(cfg.overlay_card)); }
+    if (prepped && typeof prepped.then === "function") prepped.catch(() => JSON.parse(JSON.stringify(cfg.overlay_card))).then(mount);
+    else mount(prepped); // no lookup needed: built now
     // Live states for the card: the page's hass, as soon as it changes.
     _pp.hassPoll = setInterval(() => {
       if (_pp !== mine) return;
@@ -3155,6 +3255,34 @@ const _ATC_OVERLAY = (() => {
     if (_pushUnsub) { try { _pushUnsub.then?.((u) => u?.()); } catch (_) {} }
     _pushConn = conn;
     _pushUnsub = conn.subscribeEvents((ev) => { try { _onPush(ev); } catch (_) {} }, PUSH_EVENT).catch(() => null);
+    conn.subscribeEvents((ev) => { try { _onReport(ev); } catch (_) {} }, REPORT_EVENT).catch(() => null);
+  }
+  // easy_alert_report {todo: "todo.x"}: every open browser adds one line to that to-do list,
+  // saying what it is and what it would show. For finding out why one device doesn't.
+  const REPORT_EVENT = "easy_alert_report";
+  function _deviceName() {
+    const ua = navigator.userAgent || "";
+    const os = /Android/i.test(ua) ? "Android" : /iPhone|iPad|iOS/i.test(ua) ? "iOS" : /Windows/i.test(ua) ? "Windows" : /Mac OS/i.test(ua) ? "Mac" : /Linux/i.test(ua) ? "Linux" : "?";
+    if (_ks()) return `Kiosk Satellite ${os}`;
+    if (/Home ?Assistant\//i.test(ua) || window.externalApp || window.webkit?.messageHandlers?.getExternalAuth) return `Companion ${os}`;
+    const br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
+    return `${br} ${os}`;
+  }
+  function _onReport(ev) {
+    const todo = String(ev?.data?.todo || "");
+    const hass = _getHass();
+    if (!/^todo\.[a-z0-9_]+$/.test(todo) || !hass?.callService) return;
+    const cards = [];
+    for (const [, reg] of _regs) {
+      if (!reg.config?.overlay_mode) continue;
+      const pop = reg.config.overlay_content === "card" && !!reg.config.overlay_card;
+      const where = reg.restored ? "saved" : reg.element?.isConnected ? "on screen" : "loaded";
+      cards.push(`${pop ? "popup" : "banner"} [${(reg.alerts || []).map((a) => a.entity || a.rule_set || "?").join(",")}] ${where}`);
+    }
+    const line = `📱 ${_deviceName()}, ${hass.user?.name || "?"}${hass.user?.is_admin ? " (admin)" : ""}: v${CARD_VERSION}, ` +
+      `${cards.length} overlay card(s)${cards.length ? ": " + cards.join("; ") : ""}; watcher ${_watchInterval ? "running" : "off"}` +
+      `${_ppOpen() ? ", popup open" : ""}, page ${window.location?.pathname || "?"}`;
+    hass.callService("todo", "add_item", { entity_id: todo, item: line.slice(0, 250) }).catch(() => {});
   }
   function _onPush(ev) {
     const d = ev?.data || {};
@@ -3444,8 +3572,8 @@ const _ATC_OVERLAY = (() => {
         if (!reg.config?.overlay_mode) continue;
         // Supersede: while a card popup is open, cards outside it wait (nothing is marked shown,
         // so what is still active shows once it closes). Cards inside it run as usual.
-        if (ppOpen && !_insidePopup(reg.element)) continue;
         const cardPopup = reg.config.overlay_content === "card" && !!reg.config.overlay_card && !_insidePopup(reg.element);
+        if (ppOpen && !cardPopup && !_insidePopup(reg.element)) continue; // banners wait; a newer popup replaces it
         // Only cards with a notification rule set see notifications.
         let hass = rawHass;
         if (_atcUsesNotifications(reg.config)) {
@@ -3763,6 +3891,8 @@ const _ATC_OVERLAY = (() => {
     },
     hide: _hide,
     _fitWidth: _ppFitWidth,
+    _prepCard: (card, hass) => Promise.resolve(_ppPrepCard(card, hass)),
+    _report: (ev) => _onReport(ev),
     closePopup: () => _ppClose(),
     popupOpen: () => _ppOpen(),
     // Editor "Test overlay": paint the real banner now with this config, for one alert or a

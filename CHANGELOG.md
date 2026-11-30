@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.11.30.63
+
+- **The card popup opens once, at its final size.** Each camera picture (`picture-entity`, `picture-glance`) gets its camera's shape before the card is built: the shape learned from that camera before, else its snapshot's (first time only, up to 0.7 s), else 16:9. The popup is sized while hidden and then shown, so it no longer resizes on screen, and a single camera's popup is as wide as its picture. Set `aspect_ratio` on a picture to choose its shape.
+- **Popups close after 30 seconds** by default (`overlay_duration`, and `duration` for a pushed popup; `0` = until closed). The time starts over when you touch it or when its alert fires again.
+- **A newer popup replaces the open one**, also when it comes from an alert while a pushed popup is open. Banners still wait until the popup closes.
+- **`easy_alert_report`**: fire it with `todo: todo.your_list`, and every open browser (admin logins) adds a line saying what device it is, its card version, and which overlay cards it has saved. For finding out why one device doesn't show an alert.
+
 ## v2026.11.30.62
 
 - **The card popup fits the screen.** It's as tall as its card (no longer always the whole screen), and when the card is taller than the screen the popup gets narrower until the card fits, so two cameras show without scrolling and there's room around them to tap outside. Cards that don't get shorter when narrower (a long list) keep the full width and scroll. New option `overlay_fit` (on by default; Overlay page → *Fit the card to the screen*); `overlay_height: 100` gives the old full-height popup.

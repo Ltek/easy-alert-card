@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.62
+// Version: v2026.11.30.63
 const LitElement = Object.getPrototypeOf(
   customElements.get("ha-panel-lovelace") || customElements.get("hui-view")
 );
@@ -11,7 +11,7 @@ const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
 
 // Must match the version in easy-alert-card.js
-const CARD_VERSION = "2026.11.30.62";
+const CARD_VERSION = "2026.11.30.63";
 
 // ---------------------------------------------------------------------------
 // Theme metadata — mirrors easy-alert-card.js
@@ -2081,7 +2081,7 @@ const ET = {
     overlay_height: "Height (vh, or px)",
     overlay_size_help: "A number is a share of the screen (100 = all of it); 600px is a fixed size. Height empty = as tall as the card, up to the whole screen.",
     overlay_fit: "Fit the card to the screen (no scrolling)",
-    overlay_fit_help: "When the card is taller than the screen, the popup gets narrower until it fits, which also leaves room to tap outside it. Works for cameras and pictures; other cards keep the full width and scroll.",
+    overlay_fit_help: "When the card is taller than the screen, the popup gets narrower until it fits, which also leaves room to tap outside it. Each camera keeps its own shape (learned from the camera), so the popup opens at its final size. Other cards keep the full width and scroll.",
     overlay_close_button: "Close button (✕)",
     overlay_tap_outside: "Tap outside the card to close it",
     overlay_wake_title: "Wake the screen",
@@ -8118,11 +8118,11 @@ class EasyAlertCardEditor extends LitElement {
             <ha-input
               type="number"
               .label="${this._t("overlay_duration")}"
-              .value="${cfg.overlay_duration != null ? String(cfg.overlay_duration) : (cfg.overlay_content === "card" ? "0" : "8")}"
-              min="0" max="600" placeholder="${cfg.overlay_content === "card" ? "0" : "8"}"
+              .value="${cfg.overlay_duration != null ? String(cfg.overlay_duration) : (cfg.overlay_content === "card" ? "30" : "8")}"
+              min="0" max="600" placeholder="${cfg.overlay_content === "card" ? "30" : "8"}"
               @change="${(e) => {
                 const v = parseInt(e.target.value);
-                const def = this._config.overlay_content === "card" ? 0 : 8;
+                const def = this._config.overlay_content === "card" ? 30 : 8;
                 this._fireConfig({ ...this._config, overlay_duration: (isNaN(v) || v < 0 || v === def) ? undefined : v });
               }}"
             ></ha-input>
