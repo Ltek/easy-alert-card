@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.11.30.71
+
+- **Banners and Popups are separate pages in the editor** (they were both under "Overlay"): **🔔 Banners** (position, duration, size, notch spacing, max age, rotation, ▶ Test banner) and **🪟 Popups** (the popup's cards, title, size and fit, duration, closing, which alerts open it, waking the screen, this device's name, ▶ Test popup). A card shows one or the other; turning one on switches from the other. The word "overlay" is gone from the English interface; the YAML keys (`overlay_…`) are unchanged.
+
 ## v2026.11.30.70
 
 - **Fixed: the visual editor didn't open** where Home Assistant's page element has no `css` helper (pages outside a dashboard, some builds): it now uses the same stand-in as the card.

@@ -580,7 +580,11 @@ Insert the configured clear widget (clock / weather / weather+clock) as an extra
 
 The widget uses the same `cycle_animation` and `cycle_interval` as alerts. Enable this in the editor (Cycling & Animation section), visible only when `clear_display_mode` is already configured.
 
-### Overlay / toast notification
+### Banners and popups
+
+The editor has two pages for what shows **over** the dashboard when one of this card's alerts triggers: **🔔 Banners** (a strip at the top, centre or bottom) and **🪟 Popups** (a window with any cards you build, such as cameras). A card shows one or the other; use a second card for both. Popups that automations send (Easy Alert Popups) don't need a card at all. The YAML keys keep their `overlay_…` names.
+
+#### Banners
 
 Enable a global floating banner that fires when a new alert triggers — **visible from any dashboard view**, not just the one where the card lives:
 
@@ -614,7 +618,7 @@ Position options:
 
 #### A card in a popup instead of the banner
 
-Set **Show as → Card (popup)** on the Overlay page (`overlay_content: card`) and paste any card into **Popup card** (`overlay_card`): cameras, buttons, a grid of both. When an alert triggers, the card opens in a popup, full screen by default.
+Turn on the **Popups** page (`overlay_content: card`) and paste any card into **Popup card** (`overlay_card`): cameras, buttons, a grid of both. When an alert triggers, the card opens in a popup, full screen by default.
 
 - It opens on every view, **including the card's own** (a banner waits until you leave that view).
 - It stays until it's closed with ✕, a tap outside or Escape, unless you set a duration. Touching it restarts the duration.
@@ -675,7 +679,7 @@ The popup is card-wide: every alert of that card opens it. For other alerts with
 
 A popup on a dark tablet, or behind its screensaver, isn't seen. How the screen is woken depends on what shows the dashboard:
 
-- **Kiosk Satellite:** the card does it. Before showing a card popup it stops the screensaver and turns the screen on, waits until the screensaver is gone, then opens the popup. While the popup is open, the screensaver stays off. Settings on the Overlay page: **Stop the screensaver and turn the screen on first** (`overlay_wake`; on by default for a card popup, off for banners) and **Keep the screensaver off while the popup is open** (`overlay_hold_screensaver`, default on).
+- **Kiosk Satellite:** the card does it. Before showing a card popup it stops the screensaver and turns the screen on, waits until the screensaver is gone, then opens the popup. While the popup is open, the screensaver stays off. Settings on the Popups page: **Stop the screensaver and turn the screen on first** (`overlay_wake`; on by default for a card popup, off for banners) and **Keep the screensaver off while the popup is open** (`overlay_hold_screensaver`, default on).
 - **Home Assistant Companion app:** a sleeping phone or tablet pauses the dashboard, so the card on it can't wake it. Let Home Assistant do it, from the same trigger as the alert:
 
   ```yaml
@@ -701,7 +705,7 @@ A popup on a dark tablet, or behind its screensaver, isn't seen. How the screen 
 
 #### Showing an alert from an automation
 
-**Best: the [Easy Alert Popups](https://github.com/Ltek/easy-alert-popups) integration.** Its action `easy_alert_popups.show` reaches every open screen for any login (admin or not, so wall tablets too), on any page, and can target users or single devices (name each device under Overlay → **This device's name**). It loads this card's code on every page, so you don't need the card on a dashboard. The events below still work without it.
+**Best: the [Easy Alert Popups](https://github.com/Ltek/easy-alert-popups) integration.** Its action `easy_alert_popups.show` reaches every open screen for any login (admin or not, so wall tablets too), on any page, and can target users or single devices (name each device in Settings → Devices & services → Easy Alert Popups → Configure, or on the device under Popups → **This device's name**). It loads this card's code on every page, so you don't need the card on a dashboard. The events below still work without it.
 
 **Which way to use:** an alert on the card only works in a browser that has loaded that card at least once (the browser saves its alerts then, and watches for them from any view after that). A browser that never opened the card's view, or a phone app that shows a different dashboard, shows nothing. An event needs no setup: every browser with Easy Alert Card loaded at all shows it, like a Browser Mod popup.
 
@@ -757,7 +761,7 @@ Each browser reads the view from Home Assistant when the event comes, so an edit
 
 On phones the banner keeps clear of the notch, status bar and home bar (**Keep clear of the notch and status bar**, `overlay_safe_area`, on by default). If it still sits too close to the edge on your phone, set **Extra space from the screen edge** (`overlay_edge_offset`, px).
 
-Click **▶ Test overlay** on the Overlay page to show the real banner right away with your settings, or **▶** next to an alert to preview that alert. It works from the editor on any device, so you can check the position on your phone.
+Click **▶ Test banner** on the Banners page (or **▶ Test popup** on the Popups page) to show the real banner right away with your settings, or **▶** next to an alert to preview that alert. It works from the editor on any device, so you can check the position on your phone.
 
 ### Snooze
 
@@ -1019,7 +1023,7 @@ In **Alert Presets**, 🔍 on a preset previews it on the card in the editor's p
 
 On the main screen, **🚀 Quick Start** (click to open) explains how to get going with Alert Presets.
 
-Each alert row: the theme icon, the name, then **Show in overlay**, on/off, duplicate, delete, and on the far right ▲▼ and the drag handle to reorder (the order decides which alert shows first). **Show in overlay** is greyed until the card's overlay is on. Click a row to open its settings in the same panel. Sections, top to bottom: **Options** (Persistent / Sticky, Show in overlay, per-alert snooze duration, and Trigger on any change for rule-set alerts), **Appearance** (theme, the entity-name line under the message, icon — theme icon, custom emoji, the entity's own HA icon, a custom `mdi:` icon, the entity picture (photo / thumbnail) or an image, accent color, animations, custom card), the alert's source / **Condition**, timing, **Message**, secondary values, sound, TTS, push, camera, visibility, **Tap Actions** (single tap, double tap, hold, snooze) and **Set Entity Value** (`active_state_entity`). Settings are checkboxes. Every section collapses; a ✎ marks sections whose settings differ from the defaults (*Expand all / Collapse all* at the top). The Overlay tab lists every alert with its **Show in overlay** switch.
+Each alert row: the theme icon, the name, then **Show in overlay**, on/off, duplicate, delete, and on the far right ▲▼ and the drag handle to reorder (the order decides which alert shows first). **Show in overlay** is greyed until the card's overlay is on. Click a row to open its settings in the same panel. Sections, top to bottom: **Options** (Persistent / Sticky, Show in overlay, per-alert snooze duration, and Trigger on any change for rule-set alerts), **Appearance** (theme, the entity-name line under the message, icon — theme icon, custom emoji, the entity's own HA icon, a custom `mdi:` icon, the entity picture (photo / thumbnail) or an image, accent color, animations, custom card), the alert's source / **Condition**, timing, **Message**, secondary values, sound, TTS, push, camera, visibility, **Tap Actions** (single tap, double tap, hold, snooze) and **Set Entity Value** (`active_state_entity`). Settings are checkboxes. Every section collapses; a ✎ marks sections whose settings differ from the defaults (*Expand all / Collapse all* at the top). The Banners and Popups pages list every alert with its **Show as a banner or popup** switch.
 
 #### 📚 Alert Presets *(new in 1.3.9.9.7 as "presets")*
 
@@ -1099,7 +1103,7 @@ Card-wide settings, rarely changed, in collapsible groups (closed by default; �
 
 Built-in themes are templates; custom themes hold your look settings — see *Themes* above. A custom theme's *Default* values come from Global Defaults → Look.
 
-### 🔔 Overlay tab
+### 🔔 Banners and 🪟 Popups pages
 
 | Field | Description |
 |-------|-------------|
