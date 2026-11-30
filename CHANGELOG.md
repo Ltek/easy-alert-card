@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.11.30.70
+
+- **Fixed: the visual editor didn't open** where Home Assistant's page element has no `css` helper (pages outside a dashboard, some builds): it now uses the same stand-in as the card.
+- Closed reports to Easy Alert Popups say which device closed the popup.
+
 ## v2026.11.30.69
 
 For [Easy Alert Popups](https://github.com/Ltek/easy-alert-popups) 2026.11.30.4:

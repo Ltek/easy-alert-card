@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.69
+// Version: v2026.11.30.70
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.30.69";
+const CARD_VERSION = "2026.11.30.70";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -3008,7 +3008,7 @@ const _ATC_OVERLAY = (() => {
     const replacing = how === "replaced";
     const p = _pp;
     // Easy Alert Popups: say how it was closed (its easy_alert_popups_closed event; close everywhere if asked)
-    if (p.cfg?.__eapId && how !== "snooze") _eapSend({ type: "easy_alert_popups/closed", popup_id: p.cfg.__eapId, how });
+    if (p.cfg?.__eapId && how !== "snooze") _eapSend({ type: "easy_alert_popups/closed", popup_id: p.cfg.__eapId, how, device_id: _deviceId() });
     clearTimeout(p.timer); clearInterval(p.hassPoll);
     try { _ppLearnShapes(p); clearInterval(p.learnT1); p.fitRo?.disconnect(); window.removeEventListener("resize", p.fitOnResize); } catch (_) {}
     try { document.removeEventListener("keydown", p.onKey, true); } catch (_) {}
