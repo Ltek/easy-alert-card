@@ -3,7 +3,7 @@
  * Based on AlertTicker Card by djdevil (MIT) — https://github.com/djdevil/AlertTicker-Card
  * https://github.com/Ltek/easy-alert-card
  */
-// Version: v2026.11.30.68
+// Version: v2026.11.30.69
 // ---------------------------------------------------------------------------
 // LitElement bootstrap — resolves against the running HA instance
 // ---------------------------------------------------------------------------
@@ -36,7 +36,7 @@ const css = LitElement.prototype.css ?? ((strings, ...values) => {
 // ---------------------------------------------------------------------------
 // Card version — declared early so getConfigElement() can reference it
 // ---------------------------------------------------------------------------
-const CARD_VERSION = "2026.11.30.68";
+const CARD_VERSION = "2026.11.30.69";
 
 // ---------------------------------------------------------------------------
 // Moving from AlertTicker Card: copy its saved browser state once (snoozes,
@@ -2657,6 +2657,12 @@ const _ATC_OVERLAY = (() => {
         font-size: 20px; line-height: 40px; color: inherit; background: var(--secondary-background-color, rgba(255,255,255,.1));
       }
       .eac-pp-close.eac-pp-float { position: absolute; top: 8px; right: 8px; z-index: 2; }
+      .eac-pp-snooze {
+        margin-left: auto; flex-shrink: 0; height: 36px; padding: 0 12px; border-radius: 18px; border: 0; cursor: pointer;
+        font-size: 14px; color: inherit; background: var(--secondary-background-color, rgba(255,255,255,.1));
+      }
+      .eac-pp-head .eac-pp-snooze + .eac-pp-close { margin-left: 8px; }
+      .eac-pp-snooze.eac-pp-float { position: absolute; top: 10px; right: 56px; z-index: 2; margin: 0; }
       .eac-pp-body { flex: 1; min-height: 0; overflow: auto; padding: 8px; box-sizing: border-box; }
       .eac-pp-body > * { display: block; }
       .eac-pp-panel.eac-pp-sizing { visibility: hidden; animation: none; }
@@ -2813,6 +2819,15 @@ const _ATC_OVERLAY = (() => {
     if (Math.abs((_camRatios[eid] || 0) - r) < 0.02) return;
     _camRatios[eid] = r;
     try { localStorage.setItem(_CAM_RATIO_KEY, JSON.stringify(_camRatios)); } catch (_) {}
+    if (_eapOn) _eapSend({ type: "easy_alert_popups/shape", entity_id: eid, ratio: r }); // for every device
+  }
+  /** Shapes from Easy Alert Popups (learned on any device). */
+  function _camRatiosMerge(shapes) {
+    let changed = false;
+    for (const [eid, r] of Object.entries(shapes || {})) {
+      if (eid.startsWith("camera.") && Number(r) > 0 && Math.abs((_camRatios[eid] || 0) - Number(r)) >= 0.02) { _camRatios[eid] = Number(r); changed = true; }
+    }
+    if (changed) try { localStorage.setItem(_CAM_RATIO_KEY, JSON.stringify(_camRatios)); } catch (_) {}
   }
   const _PP_PIC_TYPES = new Set(["picture-entity", "picture-glance"]);
   /** The picture cards in a card config (walks stacks, grids, conditionals). */
@@ -2986,11 +3001,14 @@ const _ATC_OVERLAY = (() => {
     if (!_pp) return;
     clearTimeout(_pp.timer);
     const d = _pp.cfg.overlay_duration != null ? Number(_pp.cfg.overlay_duration) : 30; // 0 = until closed
-    if (d > 0) _pp.timer = setTimeout(() => _ppClose(), d * 1000);
+    if (d > 0) _pp.timer = setTimeout(() => _ppClose("timer"), d * 1000);
   }
-  function _ppClose(replacing = false) {
+  function _ppClose(how = "other") {
     if (!_pp) return;
+    const replacing = how === "replaced";
     const p = _pp;
+    // Easy Alert Popups: say how it was closed (its easy_alert_popups_closed event; close everywhere if asked)
+    if (p.cfg?.__eapId && how !== "snooze") _eapSend({ type: "easy_alert_popups/closed", popup_id: p.cfg.__eapId, how });
     clearTimeout(p.timer); clearInterval(p.hassPoll);
     try { _ppLearnShapes(p); clearInterval(p.learnT1); p.fitRo?.disconnect(); window.removeEventListener("resize", p.fitOnResize); } catch (_) {}
     try { document.removeEventListener("keydown", p.onKey, true); } catch (_) {}
@@ -3024,6 +3042,7 @@ const _ATC_OVERLAY = (() => {
     if (_ppOpen() && _pp.sig === sig) { // the same popup: keep it (and its streams), refresh the title
       const tEl = _pp.panel.querySelector(".eac-pp-title");
       if (tEl) tEl.textContent = _ppTitle(cfg, msg, hass);
+      if (cfg.__eapId) _pp.cfg = { ..._pp.cfg, __eapId: cfg.__eapId }; // the newest send's id (close everywhere)
       _ppArmTimer(); // triggered again: its time starts over
       return;
     }
@@ -3036,7 +3055,7 @@ const _ATC_OVERLAY = (() => {
       }
       return;
     }
-    if (_pp) _ppClose(true); // a different popup replaces it (newest wins)
+    if (_pp) _ppClose("replaced"); // a different popup replaces it (newest wins)
     // From a rotation: its slides count as shown once the popup is closed.
     const fromRot = _paintingRotation && _rotation ? { cardId: _rotation.cardId, keys: _rotation.items.map((x) => x.dedupeKey) } : null;
     // Supersede: a page banner on screen closes now, without marking it shown.
@@ -3056,15 +3075,28 @@ const _ATC_OVERLAY = (() => {
     const panel = root.querySelector(".eac-pp-panel");
     panel.style.width = w; panel.style.maxWidth = w; if (h) panel.style.height = h;
     if (title) panel.querySelector(".eac-pp-title").textContent = title;
+    if (cfg.__eapSnooze?.key) { // Easy Alert Popups: mute this popup for a while, on every screen
+      const z = document.createElement("button");
+      z.className = "eac-pp-snooze" + (title ? "" : " eac-pp-float eac-pp-float2");
+      const mins = Number(cfg.__eapSnooze.minutes) || 30;
+      z.title = `Don't show this again for ${mins} min`;
+      z.textContent = `💤 ${mins >= 60 && mins % 60 === 0 ? `${mins / 60} h` : `${mins} min`}`;
+      z.addEventListener("click", (e) => {
+        e.stopPropagation();
+        _eapSend({ type: "easy_alert_popups/snooze", key: cfg.__eapSnooze.key, minutes: mins, popup_id: cfg.__eapId || "", device_id: _deviceId() });
+        _ppClose("snooze");
+      });
+      (title ? panel.querySelector(".eac-pp-head") : panel).appendChild(z);
+    }
     if (dismissible && cfg.overlay_close_button !== false) {
       const b = document.createElement("button");
       b.className = "eac-pp-close" + (title ? "" : " eac-pp-float");
       b.title = "Close"; b.textContent = "✕";
-      b.addEventListener("click", (e) => { e.stopPropagation(); _ppClose(); });
+      b.addEventListener("click", (e) => { e.stopPropagation(); _ppClose("button"); });
       (title ? panel.querySelector(".eac-pp-head") : panel).appendChild(b);
     }
     if (dismissible && cfg.overlay_tap_outside !== false) {
-      root.querySelector(".eac-pp-backdrop").addEventListener("click", () => _ppClose());
+      root.querySelector(".eac-pp-backdrop").addEventListener("click", () => _ppClose("tap_outside"));
     }
     const body = root.querySelector(".eac-pp-body");
     _host().appendChild(root);
@@ -3075,7 +3107,7 @@ const _ATC_OVERLAY = (() => {
     if (cfg.overlay_hold_screensaver !== false) _ksHold(true); // Kiosk Satellite: no screensaver over it
     // Touching the popup restarts its timer; Escape closes it.
     for (const ev of ["pointerdown", "keydown", "wheel"]) panel.addEventListener(ev, () => _ppArmTimer(), { passive: true });
-    _pp.onKey = (e) => { if (e.key === "Escape" && dismissible && _ppOpen()) { e.stopPropagation(); _ppClose(); } };
+    _pp.onKey = (e) => { if (e.key === "Escape" && dismissible && _ppOpen()) { e.stopPropagation(); _ppClose("escape"); } };
     document.addEventListener("keydown", _pp.onKey, true);
     _ppArmTimer();
     const mine = _pp;
@@ -3359,17 +3391,46 @@ const _ATC_OVERLAY = (() => {
   function _deviceLabel() {
     try { return (localStorage.getItem(_EAP_NAME_KEY) || "").trim().slice(0, 64) || _deviceName(); } catch (_) { return _deviceName(); }
   }
+  function _eapSend(msg) {
+    try { if (_eapOn && _eapConn?.sendMessagePromise) _eapConn.sendMessagePromise(msg).catch(() => {}); } catch (_) {}
+  }
+  const _vnum = (v) => String(v || "").split(".").map((x) => parseInt(x, 10) || 0);
+  const _vnewer = (a, b) => { const x = _vnum(a), y = _vnum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  /** Home Assistant has a newer card than this page runs (an update without a restart): reload once to load it. */
+  function _eapNewerCard(v) {
+    if (!v || !_vnewer(v, CARD_VERSION)) return;
+    try {
+      const k = `eac-reloaded:${v}`;
+      if (sessionStorage.getItem(k)) return;  // reloaded once already: don't loop
+      sessionStorage.setItem(k, "1");
+      if (_ppOpen()) return;                  // not in the middle of a popup; the next load picks it up
+      setTimeout(() => { try { location.reload(); } catch (_) {} }, 1500);
+    } catch (_) {}
+  }
   function _eapEnsure(hass, force = false) {
     const conn = hass?.connection;
     if (!conn || (conn === _eapConn && !force) || typeof conn.subscribeMessage !== "function") return;
     _eapConn = conn;
     conn.subscribeMessage((m) => {
       try {
-        if (m?.type === "hello") { _eapOn = !!m.enabled; return; }
+        if (m?.type === "hello") {
+          _eapOn = !!m.enabled;
+          _camRatiosMerge(m.shapes);
+          _eapNewerCard(m.card_version);
+          return;
+        }
+        if (m?.type === "shapes") { _camRatiosMerge(m.shapes); return; }
         if (m?.type === "show") { _eapOn = true; _onPush({ data: m }, true); return; }
-        if (m?.type === "close") { _eapOn = true; if (_ppOpen()) _ppClose(); }
+        if (m?.type === "close") {
+          _eapOn = true;
+          if (!_ppOpen()) return;
+          const c = _pp.cfg || {};
+          // With an id (or a snooze key) only that popup closes; without, whatever is open
+          if ((m.popup_id || m.snooze_key) && m.popup_id !== c.__eapId && !(m.snooze_key && c.__eapSnooze?.key === m.snooze_key)) return;
+          _ppClose("action");
+        }
       } catch (_) {}
-    }, { type: "easy_alert_popups/subscribe", device_id: _deviceId(), device_name: _deviceLabel() }, { resubscribe: true })
+    }, { type: "easy_alert_popups/subscribe", device_id: _deviceId(), device_name: _deviceLabel(), card_version: CARD_VERSION }, { resubscribe: true })
       .catch(() => { _eapOn = false; }); // no integration: "Unknown command"
   }
 
@@ -3386,7 +3447,7 @@ const _ATC_OVERLAY = (() => {
         const u = [].concat(ev?.data?.users ?? []).map(String).filter(Boolean), h = _getHass();
         if (u.length && !u.some((x) => x === h?.user?.name || x === h?.user?.id)) return;
         if (_eapOn) return; // the integration sends it
-        if (_ppOpen()) _ppClose();
+        if (_ppOpen()) _ppClose("action");
       } catch (_) {}
     }, "easy_alert_close").catch(() => null);
   }
@@ -3429,6 +3490,8 @@ const _ATC_OVERLAY = (() => {
     if (_isDupe("push:" + JSON.stringify(dd))) return;    // a retrying automation doesn't stack popups
     const base = {
       __eacPush: true,
+      ...(d.popup_id ? { __eapId: String(d.popup_id) } : {}),
+      ...(d.snooze?.key ? { __eapSnooze: { key: String(d.snooze.key), minutes: Number(d.snooze.minutes) || 30 } } : {}),
       ...(d.duration != null ? { overlay_duration: Number(d.duration) } : {}),
       ...(d.position ? { overlay_position: String(d.position) } : {}),
       ...(d.dismissible === false ? { overlay_dismissible: false } : {}),
@@ -3489,7 +3552,7 @@ const _ATC_OVERLAY = (() => {
   try {
     window.addEventListener("ll-custom", (e) => {
       const x = e?.detail?.easy_alert ?? e?.detail?.easy_alert_card;
-      if (x === "close" && _ppOpen()) _ppClose();
+      if (x === "close" && _ppOpen()) _ppClose("button");
     });
   } catch (_) {}
   const _ovEsc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

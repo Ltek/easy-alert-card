@@ -1,5 +1,15 @@
 # Changelog
 
+## v2026.11.30.69
+
+For [Easy Alert Popups](https://github.com/Ltek/easy-alert-popups) 2026.11.30.4:
+
+- **Snooze button** on pushed popups (💤 30 min by default): the same popup isn't shown again for that long, on every screen.
+- **Reports how a popup closed** (✕, tap outside, Escape, a button, the timer, replaced, closed by an action), for the integration's `easy_alert_popups_closed` event and its "close everywhere".
+- **Camera shapes are shared:** a shape learned on one device is sent to the integration and used by every device, so no device opens its first popup with bars beside a camera.
+- **Reloads once when Home Assistant has a newer card** (an update without a restart), like Plex Center.
+- `close` with a popup id closes only that popup.
+
 ## v2026.11.30.68
 
 - **Priority, separate from the theme.** Each alert (editor: next to the theme) and each pushed popup or banner can have `priority: critical | warning | info | low`. The theme now only sets the look; the priority sets the badge, the sound, the spoken prefix, the overlay max-age and the minimal theme's accent. With no priority (Auto) each alert keeps its theme's category, so nothing changes until you set one. (A number 1–4 is still AlertTicker's old setting and is turned into the list order.)
