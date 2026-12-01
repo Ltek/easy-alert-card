@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.12.01.74
+
+- **Fixed: a screen left open (a wall tablet) stopped getting Easy Alert Popups after Home Assistant restarted.** The page reconnects before the integration has loaded, so its subscribe was refused and never sent again. It now subscribes on every reconnect, and while refused tries again (after 5 s, then up to every minute), so the tablet comes back by itself.
+- `hide_title` on a pushed popup: no title bar (not even the view's title); the ✕ floats in the corner.
+
 ## v2026.12.01.73
 
 - **Fixed: a popup sent again by Easy Alert Popups within 10 seconds of closing it didn't show.** The 10-second guard against a doubled event now applies only to the `easy_alert_show` event, not to the integration's popups (one per action call).
