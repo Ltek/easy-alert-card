@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.01.73
+
+- **Fixed: a popup sent again by Easy Alert Popups within 10 seconds of closing it didn't show.** The 10-second guard against a doubled event now applies only to the `easy_alert_show` event, not to the integration's popups (one per action call).
+
 ## v2026.11.30.72
 
 - **Snoozes and dismissals are the same on every screen** with [Easy Alert Popups](https://github.com/Ltek/easy-alert-popups) 2026.11.30.5: they go through the integration (any login, so a non-admin wall tablet too; without it they only sync between admin logins), the integration keeps them, and a page that opens gets the current state. With the integration, its state replaces each browser's own.
