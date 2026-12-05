@@ -582,7 +582,7 @@ The widget uses the same `cycle_animation` and `cycle_interval` as alerts. Enabl
 
 ### Banners and popups
 
-The editor has two pages for what shows **over** the dashboard when one of this card's alerts triggers: **🔔 Banners** (a strip at the top, centre or bottom) and **🪟 Popups** (a window with any cards you build, such as cameras). A card shows one or the other; use a second card for both. Popups that automations send (Easy Alert Popups) don't need a card at all. The YAML keys keep their `overlay_…` names.
+The editor has two pages for what shows **over** the dashboard when one of this card's alerts triggers: **🔔 Banners** (a strip at the top, centre or bottom) and **🪟 Popups** (a window with any cards you build, such as cameras). A card shows one or the other; use a second card for both. Popups that automations send (Easy Alerts & Popups) don't need a card at all. The YAML keys keep their `overlay_…` names.
 
 #### Banners
 
@@ -705,7 +705,7 @@ A popup on a dark tablet, or behind its screensaver, isn't seen. How the screen 
 
 #### Showing an alert from an automation
 
-**Best: the [Easy Alert Popups](https://github.com/Ltek/easy-alert-popups) integration.** Its action `easy_alert_popups.show` reaches every open screen for any login (admin or not, so wall tablets too), on any page, and can target users or single devices (name each device in Settings → Devices & services → Easy Alert Popups → Configure, or on the device under Popups → **This device's name**). It loads this card's code on every page, so you don't need the card on a dashboard. The events below still work without it.
+**Best: the [Easy Alerts & Popups](https://github.com/Ltek/easy-alert-popups) integration.** Its action `easy_alerts.show` reaches every open screen for any login (admin or not, so wall tablets too), on any page, and can target users or single devices (name each device in Settings → Devices & services → Easy Alerts & Popups → Configure, or on the device under Popups → **This device's name**). It loads this card's code on every page, so you don't need the card on a dashboard. The events below still work without it.
 
 **Which way to use:** an alert on the card only works in a browser that has loaded that card at least once (the browser saves its alerts then, and watches for them from any view after that). A browser that never opened the card's view, or a phone app that shows a different dashboard, shows nothing. An event needs no setup: every browser with Easy Alert Card loaded at all shows it, like a Browser Mod popup.
 

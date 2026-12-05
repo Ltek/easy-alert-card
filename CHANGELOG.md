@@ -1,5 +1,9 @@
 # Changelog
 
+## v2026.12.05.75
+
+- For the integration's new name, **Easy Alerts & Popups** (`easy_alerts`, was Easy Alert Popups / `easy_alert_popups`): the card uses the new channel name and falls back to the old one, so it works with either version.
+
 ## v2026.12.01.74
 
 - **Fixed: a screen left open (a wall tablet) stopped getting Easy Alert Popups after Home Assistant restarted.** The page reconnects before the integration has loaded, so its subscribe was refused and never sent again. It now subscribes on every reconnect, and while refused tries again (after 5 s, then up to every minute), so the tablet comes back by itself.
