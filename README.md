@@ -5,8 +5,18 @@
   64 visual themes and your own custom themes, rule sets, notification alerts, TTS, push notifications, a global overlay banner, media player mode, a weather widget, and a full visual editor. No YAML required.
 </p>
 
+> [!IMPORTANT]
+> **Install [Easy Alerts & Popups](https://github.com/Ltek/easy-alert-popups) instead.** It's an integration that
+> includes this card (and its editor), keeps it up to date on every device, and adds popups and banners pushed to
+> any screen. Installing this card on its own through HACS is retired (2026-12-05): this repository stays the card's
+> source, and the documentation below still describes the card.
+>
+> Already have the card installed on its own? Install Easy Alerts & Popups, then remove Easy Alert Card in HACS and
+> restart Home Assistant. Your dashboards keep working: the card's name (`custom:easy-alert-card`) and settings
+> don't change.
+
 <p align="center">
-  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=Ltek&repository=easy-alert-card&category=plugin"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open your Home Assistant instance and open this repository in HACS."></a>
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=Ltek&repository=easy-alert-popups&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open Easy Alerts & Popups in HACS."></a>
 </p>
 
 Full history in [CHANGELOG.md](CHANGELOG.md).
