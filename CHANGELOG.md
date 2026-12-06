@@ -1,5 +1,12 @@
 # Changelog
 
+## v2026.12.06.76
+
+- **Banners and popups in a corner:** `top-left`, `top-right`, `bottom-left` and `bottom-right` join top, centre and bottom (the Banners page's Position, and pushed `position`). The edge margin also keeps a corner banner off the side.
+- **Banner width** (`overlay_banner_width`, or a pushed banner's `width` in px): a narrow banner in a corner looks like a toast.
+- **Pushed from Easy Alerts & Popups:** popups without a backdrop (`modal: false`, the page stays usable), popups placed in a corner with a margin, one **section** of a sections view by its heading (titled with it), a banner **image** (an address or an entity's picture, kept as a thumbnail), an **icon picture**, and **tap** to open a page.
+- **A critical banner shows over an open popup at once.** Other banners still wait until the popup closes.
+
 ## v2026.12.05.75
 
 - For the integration's new name, **Easy Alerts & Popups** (`easy_alerts`, was Easy Alert Popups / `easy_alert_popups`): the card uses the new channel name and falls back to the old one, so it works with either version.

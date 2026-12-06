@@ -64,7 +64,8 @@ alerts:
 | `card_border` | `boolean` | `false` | Show the standard HA border around the card at all times |
 | `severity_border` | `boolean` | `true` | Show the 1px severity-colored border around each alert block. Set `false` to keep badge/icon color coding without the border. Width themeable via `--atc-severity-border-width`. |
 | `overlay_mode` | `boolean` | `false` | Show a floating banner when a new alert triggers — visible from any dashboard view |
-| `overlay_position` | `string` | `top` | Banner position: `top`, `center`, or `bottom` |
+| `overlay_position` | `string` | `top` | Banner position: `top-left`, `top`, `top-right`, `center`, `bottom-left`, `bottom`, `bottom-right` |
+| `overlay_banner_width` | `number` / `string` | `520` | The banner's largest width: px (`410`) or with a unit (`50vw`) |
 | `overlay_duration` | `number` | `8` | Seconds before auto-dismiss (0 = manual close only) |
 | `overlay_scale` | `number` | `1` | Banner zoom factor: `1`, `1.5`, `2`, or `3` |
 | `overlay_safe_area` | `boolean` | `true` | Keep the banner inside the area the device reports as safe (below a phone's notch / status bar, above the home bar). No effect on screens without one. `false` = flush to the screen edge |
@@ -76,7 +77,7 @@ alerts:
 | `overlay_close_button` / `overlay_tap_outside` | `boolean` | `true` | Popup ✕ button / close by tapping outside |
 | `overlay_wake` | `boolean` | popup `true`, banner `false` | Kiosk Satellite: stop the screensaver and turn the screen on before showing. Other devices ignore it |
 | `overlay_hold_screensaver` | `boolean` | `true` | Kiosk Satellite: keep the screensaver off while a card popup is open |
-| `overlay_edge_offset` | `number` | — | Extra px between the banner and the top (or bottom) edge, 0–300. For phones where the banner still sits under the status bar. Ignored for `center` |
+| `overlay_edge_offset` | `number` | — | Extra px between the banner and the top (or bottom) edge, and the side in a corner, 0–300. For phones where the banner still sits under the status bar. Ignored for `center` |
 | `overlay_max_age_critical` / `overlay_max_age_warning` / `overlay_max_age_info` | `number` | `0` / `7200` / `10` | Notification alerts only: the overlay skips a notification older than this many seconds (for example one a device received only after waking up). `0` = no limit. The alert's theme category decides which applies; success, timer and style use the info value. The card itself still lists the notification |
 | `tts_enabled` | `boolean` | `true` | Master toggle — set `false` to silence all TTS globally |
 | `tts_entity` | `string` | — | Default `media_player.*` speaker entity |
@@ -657,7 +658,7 @@ clear_weather_entity: weather.home
 
 ```yaml
 overlay_mode: true
-overlay_position: top     # top | center | bottom
+overlay_position: top     # top-left | top | top-right | center | bottom-left | bottom | bottom-right
 overlay_duration: 8       # seconds before auto-dismiss (0 = manual close only)
 overlay_scale: 1.5        # 1 | 1.5 | 2 | 3 — enlarge for wall displays
 ```

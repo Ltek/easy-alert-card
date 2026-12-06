@@ -623,8 +623,12 @@ Position options:
 | Value | Behavior |
 |-------|----------|
 | `top` | Slides in from the top of the screen |
+| `top-left`, `top-right` | In that top corner |
 | `center` | Pops in at the center of the screen (scale animation) |
 | `bottom` | Slides in from the bottom of the screen |
+| `bottom-left`, `bottom-right` | In that bottom corner |
+
+**Banner width** (`overlay_banner_width`): at most this wide, px (`410`) or with a unit (`50vw`); default 520px. A narrow banner in a corner looks like a toast.
 
 #### A card in a popup instead of the banner
 
@@ -1118,7 +1122,8 @@ Built-in themes are templates; custom themes hold your look settings — see *Th
 | Field | Description |
 |-------|-------------|
 | **Enable overlay** | Toggle the global floating banner notification |
-| **Position** | `Top` / `Center` / `Bottom` — where the banner appears on screen |
+| **Position** | A top or bottom corner, the top or bottom edge, or the centre: where the banner appears on screen |
+| **Banner width** | At most this wide (px, or with a unit); default 520px |
 | **Duration** | Seconds before auto-dismiss (0 = manual close only) |
 | **Scale** | `1` / `1.5` / `2` / `3` — enlarge the banner for wall displays |
 
