@@ -6,14 +6,13 @@
 </p>
 
 > [!IMPORTANT]
-> **Install [Easy Alerts & Popups](https://github.com/Ltek/easy-alert-popups) instead.** It's an integration that
-> includes this card (and its editor), keeps it up to date on every device, and adds popups and banners pushed to
-> any screen. Installing this card on its own through HACS is retired (2026-12-05): this repository stays the card's
-> source, and the documentation below still describes the card.
+> **This repository is frozen (2026-12-06).** Easy Alert Card is now part of
+> [Easy Alerts & Popups](https://github.com/Ltek/easy-alert-popups): its code, its documentation
+> ([docs/easy-alert-card.md](https://github.com/Ltek/easy-alert-popups/blob/main/docs/easy-alert-card.md)) and its
+> updates live there. Nothing new is published here, and this repository will be removed later.
 >
-> Already have the card installed on its own? Install Easy Alerts & Popups, then remove Easy Alert Card in HACS and
-> restart Home Assistant. Your dashboards keep working: the card's name (`custom:easy-alert-card`) and settings
-> don't change.
+> Have the card installed on its own? Install Easy Alerts & Popups, then remove Easy Alert Card in HACS and restart
+> Home Assistant. Your dashboards keep working: the card's name (`custom:easy-alert-card`) and settings don't change.
 
 <p align="center">
   <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=Ltek&repository=easy-alert-popups&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open Easy Alerts & Popups in HACS."></a>
